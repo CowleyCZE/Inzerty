@@ -18,6 +18,13 @@ interface PipelineStat {
   avg_hours_since_contact?: number;
 }
 
+interface OverviewResponse {
+  pipeline: PipelineStat[];
+  allStates: DealState[];
+  recentConversations: Array<{ id: number; match_key: string; message: string; sender: string; sent_at: string }>;
+  stalledDeals: DealState[];
+}
+
 interface ConversationDashboardProps {
   onDealClick?: (matchKey: string) => void;
 }
@@ -25,8 +32,11 @@ interface ConversationDashboardProps {
 const ConversationDashboard: React.FC<ConversationDashboardProps> = ({ onDealClick }) => {
   const [pipeline, setPipeline] = useState<PipelineStat[]>([]);
   const [allDeals, setAllDeals] = useState<DealState[]>([]);
+  const [recentConversations, setRecentConversations] = useState<OverviewResponse['recentConversations']>([]);
+  const [stalledDeals, setStalledDeals] = useState<DealState[]>([]);
   const [filterState, setFilterState] = useState<string>('all');
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     fetchPipeline();
@@ -36,18 +46,19 @@ const ConversationDashboard: React.FC<ConversationDashboardProps> = ({ onDealCli
 
   const fetchPipeline = async () => {
     try {
-      const [pipelineRes, dealsRes] = await Promise.all([
-        fetch('http://localhost:3001/deals/pipeline'),
-        fetch('http://localhost:3001/deals/pipeline'), // V reálu bychom měli samostatný endpoint
-      ]);
-
-      if (pipelineRes.ok) {
-        const data = await pipelineRes.json();
+      setError(null);
+      const response = await fetch('http://localhost:3001/deals/overview');
+      if (response.ok) {
+        const data = await response.json() as OverviewResponse;
         setPipeline(data.pipeline || []);
         setAllDeals(data.allStates || []);
+        setRecentConversations(data.recentConversations || []);
+        setStalledDeals(data.stalledDeals || []);
+      } else {
+        setError(`HTTP ${response.status}`);
       }
-    } catch (error) {
-      console.error('Error fetching pipeline:', error);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Neznámá chyba');
     } finally {
       setLoading(false);
     }
@@ -102,6 +113,12 @@ const ConversationDashboard: React.FC<ConversationDashboardProps> = ({ onDealCli
 
   return (
     <div className="space-y-6">
+      {error && (
+        <div className="rounded-lg border border-rose-700 bg-rose-950/30 px-4 py-3 text-rose-200 text-sm">
+          Nepodařilo se načíst overview: {error}
+        </div>
+      )}
+
       {/* Pipeline Overview */}
       <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
         <h2 className="text-xl font-semibold text-sky-400 mb-4 flex items-center gap-2">
@@ -131,6 +148,45 @@ const ConversationDashboard: React.FC<ConversationDashboardProps> = ({ onDealCli
               )}
             </button>
           ))}
+        </div>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+          <h3 className="text-lg font-semibold text-slate-200 mb-3">Poslední konverzace</h3>
+          <div className="space-y-3 max-h-72 overflow-auto">
+            {recentConversations.length === 0 && <div className="text-sm text-slate-500">Žádná data</div>}
+            {recentConversations.map((row) => (
+              <div key={row.id} className="rounded-lg border border-slate-700 bg-slate-900/60 p-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="font-mono text-xs text-slate-400 truncate">{row.match_key}</div>
+                  <div className="text-xs text-slate-500">{new Date(row.sent_at).toLocaleString('cs-CZ')}</div>
+                </div>
+                <div className="mt-2 text-sm text-slate-200 line-clamp-2">{row.message}</div>
+                <div className="mt-1 text-xs text-slate-500">Odesílatel: {row.sender}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+          <h3 className="text-lg font-semibold text-slate-200 mb-3">Uvízlé obchody</h3>
+          <div className="space-y-3 max-h-72 overflow-auto">
+            {stalledDeals.length === 0 && <div className="text-sm text-slate-500">Žádné uvízlé obchody</div>}
+            {stalledDeals.map((deal) => (
+              <button
+                key={deal.match_key}
+                className="w-full rounded-lg border border-rose-800 bg-rose-950/30 p-3 text-left hover:bg-rose-950/50"
+                onClick={() => onDealClick?.(deal.match_key)}
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <div className="font-mono text-xs text-rose-200 truncate">{deal.match_key}</div>
+                  <div className="text-xs text-rose-300">{formatTimeAgo(deal.last_contact_at)}</div>
+                </div>
+                <div className="mt-1 text-sm text-rose-100">{getStateLabel(deal.state)}</div>
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 

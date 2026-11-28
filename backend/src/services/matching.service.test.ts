@@ -117,4 +117,93 @@ describe('Matching Service', () => {
     expect(result.data.length).toBe(0);
   });
 
+  it('matches offer when demand lists multiple storage variants (e.g. 256GB/512GB/1TB)', async () => {
+    vi.mocked((await import('../utils/index.js')).ollamaManager.checkStatus).mockResolvedValue(true);
+
+    const mockOffer = {
+      id: 'o1',
+      brand: 'Apple',
+      url: 'url1',
+      price: '20000',
+      title: 'iPhone 17 Pro 256GB',
+      description: 'Prodám',
+      date_posted: new Date().toISOString(),
+      model_ai: 'iPhone 17 Pro 256GB',
+    };
+    const mockDemand = {
+      id: 'd1',
+      brand: 'Apple',
+      url: 'url2',
+      price: '25000',
+      // Poptávka uvádí více storage variant — libovolná z nich musí matchovat
+      title: 'KOUPÍM - iPhone 17 Pro 256GB/512GB/1TB/2TB',
+      description: 'Různé varianty',
+      date_posted: new Date().toISOString(),
+      model_ai: 'iPhone 17 Pro',
+    };
+
+    vi.mocked(database.getAllAdsByType).mockImplementation(async (type) => {
+      if (type === 'nabidka') return [mockOffer];
+      if (type === 'poptavka') return [mockDemand];
+      return [];
+    });
+
+    const result = await findMatches({ comparisonMethod: 'ollama' });
+    // Nabídka 256GB musí pasovat na poptávku s 256GB/512GB/1TB/2TB
+    expect(result.data.length).toBe(1);
+  });
+
+  it('does not match when offer storage is not in demand storage variants', async () => {
+    vi.mocked((await import('../utils/index.js')).ollamaManager.checkStatus).mockResolvedValue(true);
+
+    const mockOffer = {
+      id: 'o1',
+      brand: 'Apple',
+      url: 'url1',
+      price: '20000',
+      title: 'iPhone 17 Pro 128GB',
+      description: 'Prodám',
+      date_posted: new Date().toISOString(),
+      model_ai: 'iPhone 17 Pro 128GB',
+    };
+    const mockDemand = {
+      id: 'd1',
+      brand: 'Apple',
+      url: 'url2',
+      price: '25000',
+      title: 'KOUPÍM - iPhone 17 Pro 256GB/512GB',
+      description: '',
+      date_posted: new Date().toISOString(),
+      model_ai: 'iPhone 17 Pro',
+    };
+
+    vi.mocked(database.getAllAdsByType).mockImplementation(async (type) => {
+      if (type === 'nabidka') return [mockOffer];
+      if (type === 'poptavka') return [mockDemand];
+      return [];
+    });
+
+    const result = await findMatches({ comparisonMethod: 'ollama' });
+    // Nabídka 128GB nesmí matchovat poptávku vyžadující 256GB nebo 512GB
+    expect(result.data.length).toBe(0);
+  });
+
+  it('populates priceTrustScore from actual offer prices (not always 60)', async () => {
+    // Přímý unit test exportované funkce priceTrustScore
+    const { priceTrustScore } = await import('./matching.service.js');
+
+    // Žádný baseline → fallback 60
+    expect(priceTrustScore(20000, 0)).toBe(60);
+
+    // Odchylka < 10 % od mediánu → score 100
+    expect(priceTrustScore(20000, 20000)).toBe(100);
+    expect(priceTrustScore(21000, 20000)).toBe(100); // 5 % odchylka
+
+    // Odchylka 10–20 % → score 80
+    expect(priceTrustScore(23000, 20000)).toBe(80); // 15 % odchylka
+
+    // Odchylka > 50 % → score 20
+    expect(priceTrustScore(32000, 20000)).toBe(20); // 60 % odchylka
+  });
+
 });

@@ -16,30 +16,45 @@ export const useAlertsConfig = () => {
   });
   const [showAlertsConfig, setShowAlertsConfig] = useState(false);
   const [alertsStatus, setAlertsStatus] = useState<string>('');
+  const [alertsSyncState, setAlertsSyncState] = useState<'idle' | 'synced' | 'cached' | 'error'>('idle');
+
+  const persistCache = (nextConfig: typeof alertsConfig) => {
+    try {
+      localStorage.setItem(ALERTS_KEY, JSON.stringify(nextConfig));
+    } catch {
+      // Ignore cache failures
+    }
+  };
 
   useEffect(() => {
     try {
       const alertRaw = localStorage.getItem(ALERTS_KEY);
-      if (alertRaw) setAlertsConfig(JSON.parse(alertRaw));
+      if (alertRaw) {
+        setAlertsConfig(JSON.parse(alertRaw));
+        setAlertsSyncState('cached');
+      }
     } catch {
       // Ignore
     }
   }, []);
 
   useEffect(() => {
-    localStorage.setItem(ALERTS_KEY, JSON.stringify(alertsConfig));
-  }, [alertsConfig]);
-
-  useEffect(() => {
     const loadAlertsConfig = async () => {
       try {
         const res = await fetch('http://localhost:3001/alerts/config');
-        if (res.ok) {
-          const data = await res.json();
-          setAlertsConfig((prev) => ({ ...prev, ...data.config }));
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
         }
+        const data = await res.json();
+        setAlertsConfig((prev) => {
+          const next = { ...prev, ...data.config };
+          persistCache(next);
+          return next;
+        });
+        setAlertsSyncState('synced');
       } catch {
-        // Server may not have alerts config endpoint
+        setAlertsSyncState('cached');
+        setAlertsStatus('⚠️ Používám lokální cache alert configu');
       }
     };
     loadAlertsConfig();
@@ -57,8 +72,10 @@ export const useAlertsConfig = () => {
         }),
       });
       setAlertsStatus('✅ Alerty úspěšně odeslány!');
+      setAlertsSyncState('synced');
       setTimeout(() => setAlertsStatus(''), 3000);
     } catch (error) {
+      setAlertsSyncState('error');
       setAlertsStatus(`❌ Chyba: ${error instanceof Error ? error.message : 'Neznámá chyba'}`);
       setTimeout(() => setAlertsStatus(''), 5000);
     }
@@ -72,10 +89,13 @@ export const useAlertsConfig = () => {
         body: JSON.stringify(alertsConfig),
       });
       if (res.ok) {
+        persistCache(alertsConfig);
         setAlertsStatus('✅ Konfigurace uložena!');
+        setAlertsSyncState('synced');
         setTimeout(() => setAlertsStatus(''), 3000);
       }
     } catch (error) {
+      setAlertsSyncState('error');
       setAlertsStatus(`❌ Chyba: ${error instanceof Error ? error.message : 'Neznámá chyba'}`);
       setTimeout(() => setAlertsStatus(''), 5000);
     }
@@ -87,12 +107,14 @@ export const useAlertsConfig = () => {
       const res = await fetch('http://localhost:3001/alerts/test', { method: 'POST' });
       if (res.ok) {
         setAlertsStatus('✅ Testovací alert odeslán!');
+        setAlertsSyncState('synced');
         setTimeout(() => setAlertsStatus(''), 3000);
       } else {
         setAlertsStatus('❌ Test selhal');
         setTimeout(() => setAlertsStatus(''), 5000);
       }
     } catch (error) {
+      setAlertsSyncState('error');
       setAlertsStatus(`❌ Chyba: ${error instanceof Error ? error.message : 'Neznámá chyba'}`);
       setTimeout(() => setAlertsStatus(''), 5000);
     }
@@ -105,6 +127,7 @@ export const useAlertsConfig = () => {
     setShowAlertsConfig,
     alertsStatus,
     setAlertsStatus,
+    alertsSyncState,
     sendTopAlerts,
     saveAlertsConfig,
     testAlerts,

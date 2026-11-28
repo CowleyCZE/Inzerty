@@ -308,6 +308,22 @@ export const POSTGRES_SCHEMA = `
   VALUES (1, 0.30, 0.25, 0.20, 0.15, 0.10)
   ON CONFLICT (id) DO NOTHING;
 
+  -- Priority Automation Settings Table
+  CREATE TABLE IF NOT EXISTS priority_settings (
+    id INTEGER PRIMARY KEY,
+    enabled BOOLEAN DEFAULT FALSE,
+    auto_sort_matches BOOLEAN DEFAULT TRUE,
+    highlight_top_priority BOOLEAN DEFAULT TRUE,
+    min_priority_score INTEGER DEFAULT 50,
+    notification_threshold INTEGER DEFAULT 80,
+    sort_order TEXT DEFAULT 'sestupně',
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+  );
+
+  INSERT INTO priority_settings (id, enabled, auto_sort_matches, highlight_top_priority, min_priority_score, notification_threshold, sort_order)
+  VALUES (1, FALSE, TRUE, TRUE, 50, 80, 'sestupně')
+  ON CONFLICT (id) DO NOTHING;
+
   -- User Capacity Table
   CREATE TABLE IF NOT EXISTS user_capacity (
     id BIGSERIAL PRIMARY KEY,
@@ -360,6 +376,55 @@ export const POSTGRES_SCHEMA = `
   -- Insert default thresholds
   INSERT INTO fraud_thresholds (id, low_risk_max, medium_risk_max, high_risk_max, critical_risk_min, auto_watchlist_threshold, enabled)
   VALUES (1, 24, 49, 79, 80, 80, TRUE)
+  ON CONFLICT (id) DO NOTHING;
+
+  -- Alert Settings Table
+  CREATE TABLE IF NOT EXISTS alert_settings (
+    id INTEGER PRIMARY KEY,
+    telegram_bot_token TEXT,
+    telegram_chat_id TEXT,
+    email_webhook_url TEXT,
+    discord_webhook_url TEXT,
+    min_profit INTEGER DEFAULT 1500,
+    min_score INTEGER DEFAULT 70,
+    enabled BOOLEAN DEFAULT FALSE,
+    auto_send_after_compare BOOLEAN DEFAULT TRUE,
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+  );
+
+  INSERT INTO alert_settings (id, telegram_bot_token, telegram_chat_id, email_webhook_url, discord_webhook_url, min_profit, min_score, enabled, auto_send_after_compare)
+  VALUES (1, '', '', '', '', 1500, 70, FALSE, TRUE)
+  ON CONFLICT (id) DO NOTHING;
+
+  -- Export Settings Table
+  CREATE TABLE IF NOT EXISTS export_settings (
+    id INTEGER PRIMARY KEY,
+    api_key TEXT,
+    spreadsheet_id TEXT,
+    sheet_name TEXT DEFAULT 'Arbitráže',
+    webhook_url TEXT,
+    use_webhook BOOLEAN DEFAULT FALSE,
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+  );
+
+  INSERT INTO export_settings (id, api_key, spreadsheet_id, sheet_name, webhook_url, use_webhook)
+  VALUES (1, '', '', 'Arbitráže', '', FALSE)
+  ON CONFLICT (id) DO NOTHING;
+
+  -- Negotiation Settings Table
+  CREATE TABLE IF NOT EXISTS negotiation_settings (
+    id INTEGER PRIMARY KEY,
+    enabled BOOLEAN DEFAULT FALSE,
+    min_profit INTEGER DEFAULT 1000,
+    max_discount_percent INTEGER DEFAULT 30,
+    auto_accept_threshold INTEGER DEFAULT 5000,
+    max_auto_negotiations INTEGER DEFAULT 3,
+    require_manual_final BOOLEAN DEFAULT TRUE,
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+  );
+
+  INSERT INTO negotiation_settings (id, enabled, min_profit, max_discount_percent, auto_accept_threshold, max_auto_negotiations, require_manual_final)
+  VALUES (1, FALSE, 1000, 30, 5000, 3, TRUE)
   ON CONFLICT (id) DO NOTHING;
 
   -- Fraud Analysis History Table (SQLite compatible structure)
@@ -686,6 +751,21 @@ export const SQLITE_SCHEMA = `
   INSERT OR IGNORE INTO priority_weights (id, profitability_weight, trustworthiness_weight, urgency_weight, market_trend_weight, capacity_weight)
   VALUES (1, 0.30, 0.25, 0.20, 0.15, 0.10);
 
+  -- Priority Automation Settings Table
+  CREATE TABLE IF NOT EXISTS priority_settings (
+    id INTEGER PRIMARY KEY,
+    enabled INTEGER DEFAULT 0,
+    auto_sort_matches INTEGER DEFAULT 1,
+    highlight_top_priority INTEGER DEFAULT 1,
+    min_priority_score INTEGER DEFAULT 50,
+    notification_threshold INTEGER DEFAULT 80,
+    sort_order TEXT DEFAULT 'sestupně',
+    updated_at TEXT DEFAULT (datetime('now'))
+  );
+
+  INSERT OR IGNORE INTO priority_settings (id, enabled, auto_sort_matches, highlight_top_priority, min_priority_score, notification_threshold, sort_order)
+  VALUES (1, 0, 1, 1, 50, 80, 'sestupně');
+
   -- User Capacity Table
   CREATE TABLE IF NOT EXISTS user_capacity (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -738,6 +818,52 @@ export const SQLITE_SCHEMA = `
   -- Insert default thresholds
   INSERT OR IGNORE INTO fraud_thresholds (id, low_risk_max, medium_risk_max, high_risk_max, critical_risk_min, auto_watchlist_threshold, enabled)
   VALUES (1, 24, 49, 79, 80, 80, 1);
+
+  -- Alert Settings Table
+  CREATE TABLE IF NOT EXISTS alert_settings (
+    id INTEGER PRIMARY KEY,
+    telegram_bot_token TEXT,
+    telegram_chat_id TEXT,
+    email_webhook_url TEXT,
+    discord_webhook_url TEXT,
+    min_profit INTEGER DEFAULT 1500,
+    min_score INTEGER DEFAULT 70,
+    enabled INTEGER DEFAULT 0,
+    auto_send_after_compare INTEGER DEFAULT 1,
+    updated_at TEXT DEFAULT (datetime('now'))
+  );
+
+  INSERT OR IGNORE INTO alert_settings (id, telegram_bot_token, telegram_chat_id, email_webhook_url, discord_webhook_url, min_profit, min_score, enabled, auto_send_after_compare)
+  VALUES (1, '', '', '', '', 1500, 70, 0, 1);
+
+  -- Export Settings Table
+  CREATE TABLE IF NOT EXISTS export_settings (
+    id INTEGER PRIMARY KEY,
+    api_key TEXT,
+    spreadsheet_id TEXT,
+    sheet_name TEXT DEFAULT 'Arbitráže',
+    webhook_url TEXT,
+    use_webhook INTEGER DEFAULT 0,
+    updated_at TEXT DEFAULT (datetime('now'))
+  );
+
+  INSERT OR IGNORE INTO export_settings (id, api_key, spreadsheet_id, sheet_name, webhook_url, use_webhook)
+  VALUES (1, '', '', 'Arbitráže', '', 0);
+
+  -- Negotiation Settings Table
+  CREATE TABLE IF NOT EXISTS negotiation_settings (
+    id INTEGER PRIMARY KEY,
+    enabled INTEGER DEFAULT 0,
+    min_profit INTEGER DEFAULT 1000,
+    max_discount_percent INTEGER DEFAULT 30,
+    auto_accept_threshold INTEGER DEFAULT 5000,
+    max_auto_negotiations INTEGER DEFAULT 3,
+    require_manual_final INTEGER DEFAULT 1,
+    updated_at TEXT DEFAULT (datetime('now'))
+  );
+
+  INSERT OR IGNORE INTO negotiation_settings (id, enabled, min_profit, max_discount_percent, auto_accept_threshold, max_auto_negotiations, require_manual_final)
+  VALUES (1, 0, 1000, 30, 5000, 3, 1);
 
   -- Fraud Analysis History Table
   CREATE TABLE IF NOT EXISTS fraud_analysis_history (

@@ -59,22 +59,22 @@ export const useAutomation = (getMatchKey: (offer: any, demand: any) => string) 
         ...prev, 
         [matchKey]: { 
           status: 'success', 
-          message: `Dokončeno: ${result.summary.success}/${result.summary.total} kroků`,
+          message: `Dokončeno: ${result.summary.success}/${result.summary.total} kroků${result.summary.partialSuccess ? ' (částečný úspěch)' : ''}`,
           data: result 
         } 
       }));
 
       const successSteps = result.results
         .filter((r: any) => r.success)
-        .map((r: any) => `✅ ${r.step}: ${r.message}`)
+        .map((r: any) => `✅ ${r.step}: ${r.message} (${r.durationMs}ms)`)
         .join('\n');
       
       const failedSteps = result.results
         .filter((r: any) => !r.success)
-        .map((r: any) => `❌ ${r.step}: ${r.error || r.message}`)
+        .map((r: any) => `❌ ${r.step}: ${r.error || r.message} (${r.durationMs}ms)`)
         .join('\n');
 
-      alert(`🚀 Autonomní proces dokončen!\n\n${successSteps}${failedSteps ? '\n\n' + failedSteps : ''}`);
+      alert(`🚀 Autonomní proces dokončen!\n\n${successSteps}${failedSteps ? '\n\n' + failedSteps : ''}\n\nAI: ${result.ai?.status || 'unknown'}`);
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Neznámá chyba';
       console.error('[AUTOMATION] Error:', error);

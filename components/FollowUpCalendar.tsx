@@ -32,6 +32,7 @@ const FollowUpCalendar: React.FC<FollowUpCalendarProps> = ({ alertsConfig }) => 
   const [loading, setLoading] = useState(true);
   const [selectedPeriod, setSelectedPeriod] = useState<'all' | 'overdue' | 'today' | 'tomorrow' | 'week'>('all');
   const [sendingReminder, setSendingReminder] = useState<string | null>(null);
+  const [actionBusy, setActionBusy] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     loadFollowUps();
@@ -70,6 +71,27 @@ const FollowUpCalendar: React.FC<FollowUpCalendarProps> = ({ alertsConfig }) => 
       alert(`❌ Chyba: ${error instanceof Error ? error.message : 'Neznámá chyba'}`);
     } finally {
       setSendingReminder(null);
+    }
+  };
+
+  const runFollowupAction = async (matchKey: string, action: 'snooze' | 'claim' | 'complete', body: Record<string, unknown> = {}) => {
+    const key = `${action}:${matchKey}`;
+    setActionBusy((current) => ({ ...current, [key]: true }));
+    try {
+      const res = await fetch(`http://localhost:3001/followups/${matchKey}/${action}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      if (res.ok) {
+        await loadFollowUps();
+      } else {
+        alert(`❌ Akce ${action} se nezdařila`);
+      }
+    } catch (error) {
+      alert(`❌ Chyba: ${error instanceof Error ? error.message : 'Neznámá chyba'}`);
+    } finally {
+      setActionBusy((current) => ({ ...current, [key]: false }));
     }
   };
 
@@ -261,6 +283,27 @@ const FollowUpCalendar: React.FC<FollowUpCalendarProps> = ({ alertsConfig }) => 
                   >
                     🔗 Otevřít detail
                   </a>
+                  <button
+                    onClick={() => runFollowupAction(item.match_key, 'snooze', { hours: 24 })}
+                    disabled={actionBusy[`snooze:${item.match_key}`]}
+                    className="px-3 py-1 bg-slate-700 hover:bg-slate-600 disabled:bg-slate-800 rounded text-sm"
+                  >
+                    {actionBusy[`snooze:${item.match_key}`] ? 'Odkládám...' : '⏳ Odložit'}
+                  </button>
+                  <button
+                    onClick={() => runFollowupAction(item.match_key, 'claim')}
+                    disabled={actionBusy[`claim:${item.match_key}`]}
+                    className="px-3 py-1 bg-indigo-700 hover:bg-indigo-600 disabled:bg-indigo-900 rounded text-sm"
+                  >
+                    {actionBusy[`claim:${item.match_key}`] ? 'Přebírám...' : '✋ Převzít'}
+                  </button>
+                  <button
+                    onClick={() => runFollowupAction(item.match_key, 'complete')}
+                    disabled={actionBusy[`complete:${item.match_key}`]}
+                    className="px-3 py-1 bg-emerald-700 hover:bg-emerald-600 disabled:bg-emerald-900 rounded text-sm"
+                  >
+                    {actionBusy[`complete:${item.match_key}`] ? 'Dokončuji...' : '✅ Hotovo'}
+                  </button>
                 </div>
               </div>
             );

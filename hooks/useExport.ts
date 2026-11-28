@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { MatchItem, MatchMeta } from '../types';
 
 interface UseExportOptions {
@@ -9,6 +9,7 @@ interface UseExportOptions {
 }
 
 export const useExport = ({ filteredMatches, metaByMatch, defaultMeta, getMatchKey }: UseExportOptions) => {
+  const STORAGE_KEY = 'inzerty_sheets_config_v1';
   const [sheetsConfig, setSheetsConfig] = useState({
     apiKey: '',
     spreadsheetId: '',
@@ -18,6 +19,39 @@ export const useExport = ({ filteredMatches, metaByMatch, defaultMeta, getMatchK
   });
   const [showSheetsConfig, setShowSheetsConfig] = useState(false);
   const [exportStatus, setExportStatus] = useState<string>('');
+  const [exportSyncState, setExportSyncState] = useState<'idle' | 'synced' | 'cached' | 'error'>('idle');
+
+  useEffect(() => {
+    try {
+      const cached = localStorage.getItem(STORAGE_KEY);
+      if (cached) {
+        setSheetsConfig((prev) => ({ ...prev, ...JSON.parse(cached) }));
+        setExportSyncState('cached');
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  useEffect(() => {
+    const loadConfig = async () => {
+      try {
+        const res = await fetch('http://localhost:3001/export/sheets/config');
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        setSheetsConfig((prev) => {
+          const next = { ...prev, ...data.config };
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+          return next;
+        });
+        setExportSyncState('synced');
+      } catch {
+        setExportSyncState('cached');
+        setExportStatus('⚠️ Používám lokální cache export konfigurace');
+      }
+    };
+    loadConfig();
+  }, []);
 
   const exportCsv = async () => {
     const payload = filteredMatches.map((m) => {
@@ -51,6 +85,10 @@ export const useExport = ({ filteredMatches, metaByMatch, defaultMeta, getMatchK
       body: JSON.stringify({ rows: payload }),
     });
     const data = await res.json();
+    if (!data.csv) {
+      setExportStatus('⚠️ Žádná data k exportu');
+      return;
+    }
     const blob = new Blob([data.csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -59,7 +97,30 @@ export const useExport = ({ filteredMatches, metaByMatch, defaultMeta, getMatchK
     a.click();
     URL.revokeObjectURL(url);
     setExportStatus(`✅ Exportováno ${data.count} zápasů do CSV`);
+    setExportSyncState('synced');
     setTimeout(() => setExportStatus(''), 3000);
+  };
+
+  const saveSheetsConfig = async () => {
+    try {
+      const res = await fetch('http://localhost:3001/export/sheets/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(sheetsConfig),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      const next = { ...sheetsConfig, ...data.config };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      setSheetsConfig(next);
+      setExportSyncState('synced');
+      setExportStatus('✅ Export konfigurace uložena');
+      setTimeout(() => setExportStatus(''), 3000);
+    } catch (error) {
+      setExportSyncState('error');
+      setExportStatus(`❌ Uložení export konfigurace selhalo: ${error instanceof Error ? error.message : 'Neznámá chyba'}`);
+      setTimeout(() => setExportStatus(''), 5000);
+    }
   };
 
   const exportToGoogleSheets = async (useWebhook = false) => {
@@ -104,8 +165,10 @@ export const useExport = ({ filteredMatches, metaByMatch, defaultMeta, getMatchK
       const data = await res.json();
       
       setExportStatus(`✅ Exportováno ${data.updatedRows || payload.length} řádků do Google Sheets`);
+      setExportSyncState('synced');
       setTimeout(() => setExportStatus(''), 5000);
     } catch (error) {
+      setExportSyncState('error');
       setExportStatus(`❌ Export selhal: ${error instanceof Error ? error.message : 'Neznámá chyba'}`);
       setTimeout(() => setExportStatus(''), 5000);
     }
@@ -117,8 +180,10 @@ export const useExport = ({ filteredMatches, metaByMatch, defaultMeta, getMatchK
     showSheetsConfig,
     setShowSheetsConfig,
     exportStatus,
+    exportSyncState,
     setExportStatus,
     exportCsv,
+    saveSheetsConfig,
     exportToGoogleSheets,
   };
 };

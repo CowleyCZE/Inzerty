@@ -23,3 +23,12 @@ dist-ssr
 *.sln
 *.sw?
 poznamkyInzerty.txt
+
+# Env soubory s lokální konfigurací
+backend/.env
+.env
+
+# SQLite databáze (lokální data)
+*.db
+*.sqlite
+*.sqlite3

@@ -1,28 +1,116 @@
 {
-  "timestamp": "2026-03-25T23:38:40.786Z",
-  "totalMatches": 1,
+  "timestamp": "2026-09-29T16:21:05.752Z",
+  "totalMatches": 5,
   "matches": [
     {
       "offer": {
-        "title": "POCO C85 8GB/256GB Black",
-        "price": "2 200 Kč",
-        "location": "Pardubice533 03",
-        "url": "https://mobil.bazos.cz/inzerat/216669425/poco-c85-8gb256gb-black.php",
-        "brand": "Ostatní"
+        "title": "IPhone 16 PRO 256gb",
+        "price": "17 500 Kč",
+        "location": "České Budějovice370 01",
+        "url": "https://mobil.bazos.cz/inzerat/224192183/iphone-16-pro-256gb.php",
+        "brand": "Apple"
       },
       "demand": {
-        "title": "Shanim rozbite iphony",
-        "price": "2 800 Kč",
-        "location": "Karviná736 01",
-        "url": "https://mobil.bazos.cz/inzerat/215950912/shanim-rozbite-iphony.php",
-        "brand": "Ostatní"
+        "title": "Apple Iphone 16 pro 256gb Black Koupím",
+        "price": "20 000 Kč",
+        "location": "Třebíč675 73",
+        "url": "https://mobil.bazos.cz/inzerat/222131868/apple-iphone-16-pro-256gb-black-koupim.php",
+        "brand": "Apple"
       },
-      "arbitrageScore": 600,
+      "arbitrageScore": 2500,
       "similarityScore": 100,
-      "realOpportunityScore": 48,
-      "expectedNetProfit": 200,
-      "locationScore": 35,
+      "realOpportunityScore": 58,
+      "expectedNetProfit": 2100,
+      "locationScore": 50,
+      "priceTrustScore": 80
+    },
+    {
+      "offer": {
+        "title": "Apple iPhone 17 Pro",
+        "price": "20 000 Kč",
+        "location": "Strakonice386 01",
+        "url": "https://mobil.bazos.cz/inzerat/223951425/apple-iphone-17-pro.php",
+        "brand": "Apple"
+      },
+      "demand": {
+        "title": "KOUPÍM iPhone 17 Pro/Pro Max v Hradci Králové",
+        "price": "23 000 Kč",
+        "location": "Hradec Králové500 02",
+        "url": "https://mobil.bazos.cz/inzerat/224008391/koupim-iphone-17-propro-max-v-hradci-kralove.php",
+        "brand": "Apple"
+      },
+      "arbitrageScore": 3000,
+      "similarityScore": 100,
+      "realOpportunityScore": 56,
+      "expectedNetProfit": 2600,
+      "locationScore": 30,
       "priceTrustScore": 60
+    },
+    {
+      "offer": {
+        "title": "Apple iPhone 17 Pro",
+        "price": "20 000 Kč",
+        "location": "Strakonice386 01",
+        "url": "https://mobil.bazos.cz/inzerat/223951425/apple-iphone-17-pro.php",
+        "brand": "Apple"
+      },
+      "demand": {
+        "title": "Koupim iPhone 17 pro",
+        "price": "22 000 Kč",
+        "location": "Praha 10100 00",
+        "url": "https://mobil.bazos.cz/inzerat/223963120/koupim-iphone-17-pro.php",
+        "brand": "Apple"
+      },
+      "arbitrageScore": 2000,
+      "similarityScore": 100,
+      "realOpportunityScore": 53,
+      "expectedNetProfit": 1600,
+      "locationScore": 50,
+      "priceTrustScore": 60
+    },
+    {
+      "offer": {
+        "title": "Apple iPhone 17 Pro",
+        "price": "20 000 Kč",
+        "location": "Strakonice386 01",
+        "url": "https://mobil.bazos.cz/inzerat/223951425/apple-iphone-17-pro.php",
+        "brand": "Apple"
+      },
+      "demand": {
+        "title": "KOUPÍM - iPhone 17 Pro/Pro Max 256GB/512GB/1TB/2TB",
+        "price": "21 000 Kč",
+        "location": "Zlín760 01",
+        "url": "https://mobil.bazos.cz/inzerat/222241834/koupim-iphone-17-propro-max-256gb512gb1tb2tb.php",
+        "brand": "Apple"
+      },
+      "arbitrageScore": 1000,
+      "similarityScore": 100,
+      "realOpportunityScore": 47,
+      "expectedNetProfit": 600,
+      "locationScore": 30,
+      "priceTrustScore": 60
+    },
+    {
+      "offer": {
+        "title": "Apple iPhone Air 256gb black / záruka",
+        "price": "18 500 Kč",
+        "location": "Praha 1110 00",
+        "url": "https://mobil.bazos.cz/inzerat/223842563/apple-iphone-air-256gb-black.php",
+        "brand": "Apple"
+      },
+      "demand": {
+        "title": "Koupím Apple Iphone Air 256GB",
+        "price": "19 000 Kč",
+        "location": "Olomouc779 00",
+        "url": "https://mobil.bazos.cz/inzerat/223718292/koupim-apple-iphone-air-256gb.php",
+        "brand": "Apple"
+      },
+      "arbitrageScore": 500,
+      "similarityScore": 100,
+      "realOpportunityScore": 46,
+      "expectedNetProfit": 100,
+      "locationScore": 30,
+      "priceTrustScore": 80
     }
   ]
 }

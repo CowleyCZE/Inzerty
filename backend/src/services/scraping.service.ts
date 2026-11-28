@@ -12,7 +12,7 @@
 import { randomUUID } from 'crypto';
 import * as cheerio from 'cheerio';
 import axios from 'axios';
-import { saveAd, getRecentScrapedUrls, getScrapeCheckpoint, updateScrapeCheckpoint } from '../database.js';
+import { saveAd, getScrapeCheckpoint, updateScrapeCheckpoint } from '../database.js';
 import { pushRuntimeLog } from '../utils/logger.js';
 
 export interface ScrapingOptions {
@@ -155,7 +155,6 @@ export const scrapeUrl = async (
   let hasNextPage = true;
   let pagesScraped = 0;
 
-  const recentUrls = await getRecentScrapedUrls(brand, adType, 25);
   const checkpoint = await getScrapeCheckpoint(brand, adType);
   const checkpointDate = checkpoint?.lastSeenDate ? parseDate(checkpoint.lastSeenDate) : null;
   let latestSeenUrl: string | null = null;
@@ -228,12 +227,6 @@ export const scrapeUrl = async (
 
         if (stopOnKnownAd && fullLink && checkpoint?.lastSeenUrl && fullLink === checkpoint.lastSeenUrl) {
           pushRuntimeLog(`Dosažen uložený checkpoint URL pro ${brand}. Inkrementální scraping končí.`, 'system');
-          shouldStop = true;
-          break;
-        }
-
-        if (stopOnKnownAd && fullLink && recentUrls.includes(fullLink)) {
-          pushRuntimeLog(`Inzerát ${fullLink} již byl dříve stažen. Skript končí inkrementální stahování pro ${brand}.`, 'system');
           shouldStop = true;
           break;
         }
@@ -348,18 +341,7 @@ const getBazosBrandUrls = (
   adType: 'nabidka' | 'poptavka'
 ): string[] => {
   if (adType === 'nabidka') {
-    // Nabídky - scrapování všech stránek s inzeráty
-    const urls: string[] = [];
-    
-    // První stránka
-    urls.push(`https://mobil.bazos.cz/${brandSegment}/`);
-    
-    // Další stránky (20, 40, 60, 80, 100 - celkem 5 stran = 100 inzerátů max na stránce)
-    for (let page = 20; page <= 100; page += 20) {
-      urls.push(`https://mobil.bazos.cz/${brandSegment}/${page}/`);
-    }
-    
-    return urls;
+    return buildBazosPageUrls(`https://mobil.bazos.cz/${brandSegment}/`);
   }
 
   // Poptávky - používáme vyhledávání s klíčovými slovy pro koupě
@@ -368,10 +350,24 @@ const getBazosBrandUrls = (
   const urls: string[] = [];
 
   for (const keyword of demandKeywords) {
-    // Pouze první stránka výsledků - poptávky jsou obvykle všechny na jedné stránce
-    urls.push(
-      `https://mobil.bazos.cz/${brandSegment}/?hledat=${encodeURIComponent(keyword)}&rubriky=mobil&hlokalita=&humkreis=25&cenaod=&cenado=&Submit=Hledat&order=&crp=&kitx=ano`
-    );
+    const baseSearchUrl = `https://mobil.bazos.cz/${brandSegment}/?hledat=${encodeURIComponent(keyword)}&rubriky=mobil&hlokalita=&humkreis=25&cenaod=&cenado=&Submit=Hledat&order=&crp=&kitx=ano`;
+    urls.push(baseSearchUrl);
+
+    for (let page = 20; page <= 100; page += 20) {
+      urls.push(
+        `https://mobil.bazos.cz/${brandSegment}/${page}/?hledat=${encodeURIComponent(keyword)}&rubriky=mobil&hlokalita=&humkreis=25&cenaod=&cenado=&Submit=Hledat&order=&crp=&kitx=ano`
+      );
+    }
+  }
+
+  return urls;
+};
+
+const buildBazosPageUrls = (baseUrl: string): string[] => {
+  const urls = [baseUrl];
+
+  for (let page = 20; page <= 100; page += 20) {
+    urls.push(`${baseUrl.replace(/\/$/, '')}/${page}/`);
   }
 
   return urls;

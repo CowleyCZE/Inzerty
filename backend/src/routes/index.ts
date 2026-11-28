@@ -14,6 +14,16 @@ import alertsRoutes from './alerts.routes.js';
 import exportRoutes from './export.routes.js';
 import followupsRoutes from './followups.routes.js';
 import templatesRoutes from './templates.routes.js';
+import priorityRoutes from './priority.routes.js';
+import fraudRoutes from './fraud.routes.js';
+import negotiationRoutes from './negotiation.routes.js';
+import meetingRoutes from './meeting.routes.js';
+import calendarRoutes from './calendar.routes.js';
+import emailRoutes from './email.routes.js';
+import dealsRoutes from './deals.routes.js';
+import conversationsRoutes from './conversations.routes.js';
+import reportsRoutes from './reports.routes.js';
+import automationRoutes from './automation.routes.js';
 
 const router = Router();
 
@@ -30,5 +40,16 @@ router.use('/alerts', alertsRoutes);
 router.use('/export', exportRoutes);
 router.use('/followups', followupsRoutes);
 router.use('/templates', templatesRoutes);
+router.use('/priority', priorityRoutes);
+router.use('/fraud', fraudRoutes);
+router.use('/negotiation', negotiationRoutes);
+router.use('/meeting', meetingRoutes);
+router.use('/meetings', meetingRoutes);
+router.use('/calendar', calendarRoutes);
+router.use('/email', emailRoutes);
+router.use('/deals', dealsRoutes);
+router.use('/conversations', conversationsRoutes);
+router.use('/reports', reportsRoutes);
+router.use('/automation', automationRoutes);
 
 export default router;

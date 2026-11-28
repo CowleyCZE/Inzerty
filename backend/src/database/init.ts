@@ -117,11 +117,24 @@ export const clearDatabase = async (): Promise<void> => {
   await db.exec('DELETE FROM seller_watchlist');
   await db.exec('DELETE FROM negotiation_history');
   await db.exec('DELETE FROM deal_analytics');
+  await db.exec('DELETE FROM priority_settings');
+  await db.exec('DELETE FROM alert_settings');
+  await db.exec('DELETE FROM export_settings');
+  await db.exec('DELETE FROM negotiation_settings');
   await db.exec('DELETE FROM fraud_analysis_history');
   await db.exec('DELETE FROM email_settings');
   await db.exec('DELETE FROM email_templates');
   await db.exec('DELETE FROM message_templates');
   await db.exec('DELETE FROM ads');
+
+  await db.exec(`INSERT OR IGNORE INTO priority_settings (id, enabled, auto_sort_matches, highlight_top_priority, min_priority_score, notification_threshold, sort_order)
+    VALUES (1, 0, 1, 1, 50, 80, 'sestupně')`);
+  await db.exec(`INSERT OR IGNORE INTO alert_settings (id, telegram_bot_token, telegram_chat_id, email_webhook_url, discord_webhook_url, min_profit, min_score, enabled, auto_send_after_compare)
+    VALUES (1, '', '', '', '', 1500, 70, 0, 1)`);
+  await db.exec(`INSERT OR IGNORE INTO export_settings (id, api_key, spreadsheet_id, sheet_name, webhook_url, use_webhook)
+    VALUES (1, '', '', 'Arbitráže', '', 0)`);
+  await db.exec(`INSERT OR IGNORE INTO negotiation_settings (id, enabled, min_profit, max_discount_percent, auto_accept_threshold, max_auto_negotiations, require_manual_final)
+    VALUES (1, 0, 1000, 30, 5000, 3, 1)`);
   
   // Re-enable foreign keys
   await db.exec('PRAGMA foreign_keys = ON');

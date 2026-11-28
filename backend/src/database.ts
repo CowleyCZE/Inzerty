@@ -78,6 +78,7 @@ export * from './database/repositories/calendar.repository.js';
 export {
   saveNegotiation,
   updateNegotiation,
+  getNegotiationHistory,
   getNegotiationHistory as getNegotiationHistoryLegacy, // Alias for legacy support
   getNegotiationStats,
   saveNegotiationMessage,

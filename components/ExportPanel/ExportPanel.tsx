@@ -6,7 +6,9 @@ interface ExportPanelProps {
   sheetsConfig: any;
   setSheetsConfig: React.Dispatch<React.SetStateAction<any>>;
   exportToGoogleSheets: (useWebhook?: boolean) => void;
+  saveSheetsConfig: () => void;
   exportStatus: string;
+  exportSyncState?: 'idle' | 'synced' | 'cached' | 'error';
 }
 
 export const ExportPanel: React.FC<ExportPanelProps> = ({
@@ -15,14 +17,26 @@ export const ExportPanel: React.FC<ExportPanelProps> = ({
   sheetsConfig,
   setSheetsConfig,
   exportToGoogleSheets,
+  saveSheetsConfig,
   exportStatus,
+  exportSyncState = 'idle',
 }) => {
   if (!showSheetsConfig) return null;
 
   return (
     <div className="mb-4 p-4 bg-slate-900 border border-slate-700 rounded-xl">
       <div className="flex justify-between items-center mb-3">
-        <h3 className="text-lg font-semibold text-emerald-400">📈 Export do Google Sheets</h3>
+        <div className="flex items-center gap-2">
+          <h3 className="text-lg font-semibold text-emerald-400">📈 Export do Google Sheets</h3>
+          <span className={`text-[10px] font-black uppercase tracking-widest px-2 py-1 rounded-full ${
+            exportSyncState === 'synced' ? 'bg-emerald-900/60 text-emerald-300' :
+            exportSyncState === 'cached' ? 'bg-amber-900/60 text-amber-300' :
+            exportSyncState === 'error' ? 'bg-rose-900/60 text-rose-300' :
+            'bg-slate-700 text-slate-300'
+          }`}>
+            {exportSyncState === 'synced' ? 'SYNCED' : exportSyncState === 'cached' ? 'CACHE' : exportSyncState === 'error' ? 'ERROR' : 'IDLE'}
+          </span>
+        </div>
         <button onClick={() => setShowSheetsConfig(false)} className="text-sm text-slate-400 hover:text-white">Skrýt</button>
       </div>
       
@@ -58,6 +72,12 @@ export const ExportPanel: React.FC<ExportPanelProps> = ({
             className="w-full px-3 py-2 bg-emerald-700 hover:bg-emerald-600 rounded font-medium"
           >
             📈 Exportovat přes Google API
+          </button>
+          <button
+            onClick={saveSheetsConfig}
+            className="w-full px-3 py-2 bg-slate-700 hover:bg-slate-600 rounded font-medium"
+          >
+            💾 Uložit konfiguraci
           </button>
         </div>
         

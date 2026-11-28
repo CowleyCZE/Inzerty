@@ -44,3 +44,11 @@ export type {
   OllamaStatus,
   OllamaToggleResult,
 } from './ollama-manager.js';
+
+export {
+  queryAll,
+  queryOne,
+  runQuery,
+  parseJson,
+  clamp,
+} from './db-helpers.js';

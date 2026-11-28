@@ -24,19 +24,23 @@ export const usePriorityDashboard = () => {
   const [filter, setFilter] = useState<'all' | 'prioritize' | 'normal' | 'skip'>('all');
   const [loading, setLoading] = useState(true);
   const [recalculating, setRecalculating] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'overview' | 'capacity' | 'accuracy' | 'auto' | 'trends'>('overview');
 
   const loadPriorities = useCallback(async () => {
     setLoading(true);
+    setError(null);
     try {
       const response = await fetch('http://localhost:3001/priority/dashboard');
-      if (response.ok) {
-        const data = await response.json();
-        setMatches(data.matches || []);
-        setStats(data.stats || null);
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
       }
+      const data = await response.json();
+      setMatches(Array.isArray(data.matches) ? data.matches : []);
+      setStats(data.stats || null);
     } catch (error) {
       console.error('Chyba při načítání priorit:', error);
+      setError(error instanceof Error ? error.message : 'Neznámá chyba');
     } finally {
       setLoading(false);
     }
@@ -48,6 +52,7 @@ export const usePriorityDashboard = () => {
 
   const recalculateAll = async () => {
     setRecalculating(true);
+    setError(null);
     try {
       const response = await fetch('http://localhost:3001/priority/recalculate-all', {
         method: 'POST',
@@ -56,9 +61,10 @@ export const usePriorityDashboard = () => {
         await loadPriorities();
         return true;
       }
-      return false;
+      throw new Error(`HTTP ${response.status}`);
     } catch (error) {
       console.error('Chyba při přepočítávání:', error);
+      setError(error instanceof Error ? error.message : 'Neznámá chyba');
       return false;
     } finally {
       setRecalculating(false);
@@ -73,6 +79,7 @@ export const usePriorityDashboard = () => {
     filter,
     setFilter,
     loading,
+    error,
     recalculating,
     activeTab,
     setActiveTab,

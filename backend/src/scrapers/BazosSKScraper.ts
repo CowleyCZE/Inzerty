@@ -2,10 +2,8 @@
  * BazosSKScraper - Implementace scraperu pro Bazoš.sk
  * 
  * Struktura:
- * - Nabídky: https://mobil.bazos.sk/inzerce.php
- * - Poptávky: https://mobil.bazos.sk/poptavka.php
- * 
- * Slovenská verze Bazoše - téměř identická struktura s CZ verzí
+ * - Nabídky: https://mobil.bazos.sk/<kategorie>/
+ * - Poptávky: https://mobil.bazos.sk/<kategorie>/?hledat=<dotaz>
  */
 
 import * as cheerio from 'cheerio';
@@ -16,19 +14,19 @@ export class BazosSKScraper extends BaseScraper {
   constructor() {
     super('bazos_sk', 'https://mobil.bazos.sk', {
       categories: {
-        nabidka: ['/inzerce.php'],
-        poptavka: ['/poptavka.php'],
+        nabidka: buildBazosPages('/mobily/'),
+        poptavka: buildBazosSearchPages('/mobily/'),
       },
       selectors: {
-        adList: '.rubrika',
-        adItem: '.inzerat',
-        title: '.nadpis',
-        price: '.cena',
-        link: 'a',
+        adList: '.inzeraty.inzeratyflex',
+        adItem: '.inzeraty.inzeratyflex',
+        title: '.nadpis a',
+        price: '.inzeratycena',
+        link: '.nadpis a',
         description: '.popis',
-        location: '.miesto',
-        date: '.datum',
-        image: 'img',
+        location: '.inzeratylok',
+        date: '.velikost10',
+        image: '.obrazek',
       },
       scrapingOptions: {
         delay: 2000,
@@ -48,37 +46,33 @@ export class BazosSKScraper extends BaseScraper {
     const $ = cheerio.load(html);
     const ads: Ad[] = [];
 
-    // Bazoš.sk používá stejnou strukturu jako CZ verze
-    $('.inzerat').each((_, element) => {
+    $('.inzeraty.inzeratyflex').each((_, element) => {
       try {
         const $el = $(element);
-        const $nadpis = $el.find('.nadpis');
-        const $a = $nadpis.find('a');
-        
+        const $a = $el.find('.nadpis a').first();
+
         const title = $a.text().trim();
         const url = $a.attr('href') || '';
+        if (!title || !url) {
+          return;
+        }
+
         const fullUrl = url.startsWith('http') ? url : `https://mobil.bazos.sk${url}`;
-        
-        // Cena - může být v .cena nebo přímo v textu
-        let price = $el.find('.cena').text().trim() || '';
+
+        let price = $el.find('.inzeratycena').text().trim() || '';
         if (!price) {
-          // Zkusit najít cenu v popisu
           const popis = $el.find('.popis').text().trim();
           const priceMatch = popis.match(/(\d+(?:[\s.,]\d+)*)\s*(?:€|EUR|Kč|Sk)?/i);
           price = priceMatch?.[1]?.replace(/[\s.,]/g, '') || '0';
         }
 
-        // Lokalita - SK verze používá '.miesto'
-        const locationText = (($el.find('.miesto').text() || '') || ($el.find('.misto').text() || '')).trim();
+        const locationText = $el.find('.inzeratylok').text().trim();
 
-        // Datum
-        const datePosted = $el.find('.datum').text().trim() || new Date().toISOString();
+        const datePosted = $el.find('.velikost10').text().trim() || new Date().toISOString();
 
-        // Popis
         const descriptionText = $el.find('.popis').text().trim() || '';
 
-        // Obrázek
-        const imageUrl = $el.find('img').attr('src') || '';
+        const imageUrl = $el.find('.obrazek').attr('src') || $el.find('img').attr('src') || '';
         const fullImageUrl = imageUrl && imageUrl.startsWith('http')
           ? imageUrl
           : imageUrl ? `https://mobil.bazos.sk${imageUrl}` : '';
@@ -148,3 +142,25 @@ export class BazosSKScraper extends BaseScraper {
     return this.hasSeenUrl(ad.url);
   }
 }
+
+const buildBazosPages = (path: string): string[] => {
+  const pages = [path];
+  for (let offset = 20; offset <= 100; offset += 20) {
+    pages.push(`${path.replace(/\/$/, '')}/${offset}/`);
+  }
+  return pages;
+};
+
+const buildBazosSearchPages = (path: string): string[] => {
+  const keywords = ['koupim', 'shanim', 'hledam'];
+  const pages: string[] = [];
+
+  for (const keyword of keywords) {
+    pages.push(`${path}?hledat=${keyword}&rubriky=mobil&hlokalita=&humkreis=25&cenaod=&cenado=&Submit=Hledat&order=&crp=&kitx=ano`);
+    for (let offset = 20; offset <= 100; offset += 20) {
+      pages.push(`${path.replace(/\/$/, '')}/${offset}/?hledat=${keyword}&rubriky=mobil&hlokalita=&humkreis=25&cenaod=&cenado=&Submit=Hledat&order=&crp=&kitx=ano`);
+    }
+  }
+
+  return pages;
+};

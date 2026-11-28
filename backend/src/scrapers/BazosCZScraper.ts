@@ -2,8 +2,8 @@
  * BazosCZScraper - Implementace scraperu pro Bazoš.cz
  * 
  * Struktura:
- * - Nabídky: https://mobil.bazos.cz/inzerce.php
- * - Poptávky: https://mobil.bazos.cz/poptavka.php
+ * - Nabídky: https://mobil.bazos.cz/<kategorie>/
+ * - Poptávky: https://mobil.bazos.cz/<kategorie>/?hledat=<dotaz>
  */
 
 import * as cheerio from 'cheerio';
@@ -14,19 +14,19 @@ export class BazosCZScraper extends BaseScraper {
   constructor() {
     super('bazos_cz', 'https://mobil.bazos.cz', {
       categories: {
-        nabidka: ['/inzerce.php'],
-        poptavka: ['/poptavka.php'],
+        nabidka: buildBazosPages('/mobily/'),
+        poptavka: buildBazosSearchPages('/mobily/'),
       },
       selectors: {
-        adList: '.rubrika',
-        adItem: '.inzerat',
-        title: '.nadpis',
-        price: '.cena',
-        link: 'a',
+        adList: '.inzeraty.inzeratyflex',
+        adItem: '.inzeraty.inzeratyflex',
+        title: '.nadpis a',
+        price: '.inzeratycena',
+        link: '.nadpis a',
         description: '.popis',
-        location: '.misto',
-        date: '.datum',
-        image: 'img',
+        location: '.inzeratylok',
+        date: '.velikost10',
+        image: '.obrazek',
       },
       scrapingOptions: {
         delay: 2000,
@@ -46,37 +46,33 @@ export class BazosCZScraper extends BaseScraper {
     const $ = cheerio.load(html);
     const ads: Ad[] = [];
 
-    // Bazoš používá třídu .inzerat pro jednotlivé inzeráty
-    $('.inzerat').each((_, element) => {
+    $('.inzeraty.inzeratyflex').each((_, element) => {
       try {
         const $el = $(element);
-        const $nadpis = $el.find('.nadpis');
-        const $a = $nadpis.find('a');
-        
+        const $a = $el.find('.nadpis a').first();
+
         const title = $a.text().trim();
         const url = $a.attr('href') || '';
+        if (!title || !url) {
+          return;
+        }
+
         const fullUrl = url.startsWith('http') ? url : `https://mobil.bazos.cz${url}`;
-        
-        // Cena - může být v .cena nebo přímo v textu
-        let price = $el.find('.cena').text().trim() || '';
+
+        let price = $el.find('.inzeratycena').text().trim() || '';
         if (!price) {
-          // Zkusit najít cenu v popisu
           const popis = $el.find('.popis').text().trim();
           const priceMatch = popis.match(/(\d+(?:[\s.,]\d+)*)\s*(?:Kč|CZK|€|EUR)?/i);
           price = priceMatch?.[1]?.replace(/[\s.,]/g, '') || '0';
         }
 
-        // Lokalita
-        const locationText = ($el.find('.misto').text() || '').trim();
+        const locationText = $el.find('.inzeratylok').text().trim();
 
-        // Datum
-        const datePosted = $el.find('.datum').text().trim() || new Date().toISOString();
+        const datePosted = $el.find('.velikost10').text().trim() || new Date().toISOString();
 
-        // Popis
         const descriptionText = $el.find('.popis').text().trim() || '';
 
-        // Obrázek
-        const imageUrl = $el.find('img').attr('src') || '';
+        const imageUrl = $el.find('.obrazek').attr('src') || $el.find('img').attr('src') || '';
         const fullImageUrl = imageUrl && imageUrl.startsWith('http')
           ? imageUrl
           : imageUrl ? `https://mobil.bazos.cz${imageUrl}` : '';
@@ -146,3 +142,25 @@ export class BazosCZScraper extends BaseScraper {
     return this.hasSeenUrl(ad.url);
   }
 }
+
+const buildBazosPages = (path: string): string[] => {
+  const pages = [path];
+  for (let offset = 20; offset <= 100; offset += 20) {
+    pages.push(`${path.replace(/\/$/, '')}/${offset}/`);
+  }
+  return pages;
+};
+
+const buildBazosSearchPages = (path: string): string[] => {
+  const keywords = ['koupim', 'shanim', 'hledam'];
+  const pages: string[] = [];
+
+  for (const keyword of keywords) {
+    pages.push(`${path}?hledat=${keyword}&rubriky=mobil&hlokalita=&humkreis=25&cenaod=&cenado=&Submit=Hledat&order=&crp=&kitx=ano`);
+    for (let offset = 20; offset <= 100; offset += 20) {
+      pages.push(`${path.replace(/\/$/, '')}/${offset}/?hledat=${keyword}&rubriky=mobil&hlokalita=&humkreis=25&cenaod=&cenado=&Submit=Hledat&order=&crp=&kitx=ano`);
+    }
+  }
+
+  return pages;
+};

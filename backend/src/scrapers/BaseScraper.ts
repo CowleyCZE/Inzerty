@@ -206,9 +206,13 @@ export abstract class BaseScraper {
         for (const ad of ads) {
           // Kontrola duplicity
           if (this.seenUrls.has(ad.url)) {
+            if (options.stopOnKnownAd) {
+              console.log(`[Scraper:${this.source}] Nalezen známý inzerát, končím`);
+              stopEarly = true;
+              break;
+            }
             continue;
           }
-          this.seenUrls.add(ad.url);
 
           // Kontrola známého inzerátu (checkpoint)
           if (options.stopOnKnownAd && this.isKnownAd(ad)) {
@@ -217,6 +221,7 @@ export abstract class BaseScraper {
             break;
           }
 
+          this.seenUrls.add(ad.url);
           allAds.push(ad);
           this.progress.adsSaved++;
 

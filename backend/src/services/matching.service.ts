@@ -77,6 +77,11 @@ export const findMatches = async (
     pushRuntimeLog('Porovnávání spuštěno.', 'system');
     const seenMatches = new Set<string>();
 
+    // Reset cenové cache — globální proměnná by jinak obsahovala data z minulého běhu
+    for (const key of Object.keys(offerPricesByBrand)) {
+      delete offerPricesByBrand[key];
+    }
+
     const comparisonMethod = options.comparisonMethod || 'auto';
     const filterRules = options.filterRules || {};
     const hideResolved = options.hideResolved !== false;
@@ -97,6 +102,15 @@ export const findMatches = async (
       `Načtená data pro porovnání: nabídky=${allOffers.length}, poptávky=${allDemands.length}`,
       'system'
     );
+
+    // Naplnit cache cen podle brandu pro priceTrustScore
+    for (const ad of allOffers) {
+      const p = parsePrice(ad.price);
+      if (p !== null && ad.brand) {
+        if (!offerPricesByBrand[ad.brand]) offerPricesByBrand[ad.brand] = [];
+        offerPricesByBrand[ad.brand]!.push(p);
+      }
+    }
 
     if (allOffers.length === 0 || allDemands.length === 0) {
       return {
@@ -135,8 +149,8 @@ export const findMatches = async (
       if (demandPrice === null) continue;
 
       const demandModel = useAI ? demandAd.model_ai || '' : '';
-      const demandStorage = extractStorage(demandAd.title + ' ' + demandAd.description) || 
-                            extractStorage(demandModel);
+      const demandStorages = extractAllStorages(demandAd.title + ' ' + demandAd.description + ' ' + demandModel);
+
 
       // Ignorovat poptávky bez specifikovaného modelu
       if (!demandModel || demandModel.length < 3) continue;
@@ -194,10 +208,11 @@ export const findMatches = async (
         if (minPrice !== null && offerPrice < minPrice) continue;
         if (maxPrice !== null && offerPrice > maxPrice) continue;
 
-        // Úložiště
+        // Úložiště — pokud poptávka specifikuje varianty (256/512/1TB), nabídka musí mít jednu z nich
         const offerStorage = extractStorage(offerAd.title + ' ' + offerAd.description) ||
                             extractStorage(offerAd.model_ai || '');
-        if (demandStorage && offerStorage && demandStorage !== offerStorage) continue;
+        if (demandStorages.size > 0 && offerStorage && !demandStorages.has(offerStorage)) continue;
+
 
         // Tablet vs telefon kontrola
         const offerModel = useAI ? offerAd.model_ai || '' : '';
@@ -695,6 +710,26 @@ const PSC_REGION: Record<string, number> = {
   '8': 10, // Moravskoslezský (zbytek)
 };
 
+// Sousedství krajů ČR (obousměrné) — id = PSC_REGION hodnoty
+const ADJACENT_REGIONS = new Set<string>([
+  '1-2', '2-1', // Praha ↔ Středočeský
+  '1-3', '3-1', // Praha ↔ Jihočeský (hraničí přes Středočeský, v praxi podobná vzdálenost)
+  '2-3', '3-2', // Středočeský ↔ Jihočeský
+  '2-4', '4-2', // Středočeský ↔ Ústecký
+  '2-5', '5-2', // Středočeský ↔ Pardubický/Královéhradecký
+  '3-6', '6-3', // Jihočeský ↔ Jihomoravský
+  '4-5', '5-4', // Ústecký ↔ Pardubický
+  '5-6', '6-5', // Pardubický ↔ Jihomoravský
+  '5-7', '7-5', // Pardubický ↔ Olomoucký
+  '6-7', '7-6', // Jihomoravský ↔ Olomoucký
+  '6-9', '9-6', // Jihomoravský ↔ Zlínský
+  '7-8', '8-7', // Olomoucký ↔ Moravskoslezský
+  '7-9', '9-7', // Olomoucký ↔ Zlínský
+  '8-9', '9-8', // Moravskoslezský ↔ Zlínský
+  '8-10','10-8',// Moravskoslezský (duplicitní PSC)
+]);
+
+
 const extractPsc = (location: string): string | null => {
   const m = location.match(/(\d{3})\s?\d{2}/);
   return m ? m[1]! : null;
@@ -708,7 +743,7 @@ const pscLocationScore = (loc1: string, loc2: string): number => {
   const r1 = PSC_REGION[p1.slice(0, 2)] ?? PSC_REGION[p1[0]!] ?? 0;
   const r2 = PSC_REGION[p2.slice(0, 2)] ?? PSC_REGION[p2[0]!] ?? 0;
   if (r1 && r2 && r1 === r2) return 75;               // stejný kraj
-  if (r1 && r2 && Math.abs(r1 - r2) === 1) return 50; // sousední kraj
+  if (r1 && r2 && ADJACENT_REGIONS.has(`${r1}-${r2}`)) return 50; // sousední kraj
   return 30;                                           // vzdálené regiony
 };
 
@@ -727,6 +762,29 @@ const extractStorage = (text: string): number | null => {
   const match = text.match(/(\d{2,4})\s*gb/i);
   return match?.[1] ? parseInt(match[1], 10) : null;
 };
+
+/**
+ * Extrahuje VŠECHNY velikosti úložiště z textu (GB i TB).
+ * Vrací Set<number> v GB — prázdný Set = bez specifikace.
+ * Příklad: "256GB/512GB/1TB" → Set {256, 512, 1024}
+ */
+const extractAllStorages = (text: string): Set<number> => {
+  const result = new Set<number>();
+  // GB hodnoty
+  const gbMatches = text.matchAll(/(\d{2,4})\s*gb/gi);
+  for (const m of gbMatches) {
+    const val = parseInt(m[1]!, 10);
+    if (val >= 16 && val <= 2048) result.add(val);
+  }
+  // TB hodnoty → převod na GB
+  const tbMatches = text.matchAll(/(\d+)\s*tb/gi);
+  for (const m of tbMatches) {
+    const val = parseInt(m[1]!, 10) * 1024;
+    if (val >= 256 && val <= 4096) result.add(val);
+  }
+  return result;
+};
+
 
 const cosineSimilarity = (a: number[], b: number[]): number => {
   let dotProduct = 0;
@@ -792,7 +850,7 @@ const median = (nums: number[]): number => {
   return arr.length % 2 ? arr[mid]! : ((arr[mid - 1] ?? 0) + (arr[mid] ?? 0)) / 2;
 };
 
-const priceTrustScore = (price: number, baseline: number): number => {
+export const priceTrustScore = (price: number, baseline: number): number => {
   if (!baseline || baseline <= 0) return 60;
   const deviation = Math.abs(price - baseline) / baseline;
   if (deviation < 0.1) return 100;

@@ -6,9 +6,16 @@ interface AlertsPanelProps {
   showAlertsConfig: boolean;
   setShowAlertsConfig: (v: boolean) => void;
   alertsStatus: string;
+  alertsSyncState?: 'idle' | 'synced' | 'cached' | 'error';
   testAlerts: () => void;
   saveAlertsConfig: () => void;
 }
+
+const maskSensitive = (value: string, visible = 4): string => {
+  if (!value) return '';
+  if (value.length <= visible) return '••••';
+  return `${value.slice(0, visible)}${'•'.repeat(Math.max(4, Math.min(12, value.length - visible)))}`;
+};
 
 export const AlertsPanel: React.FC<AlertsPanelProps> = ({
   alertsConfig,
@@ -16,6 +23,7 @@ export const AlertsPanel: React.FC<AlertsPanelProps> = ({
   showAlertsConfig,
   setShowAlertsConfig,
   alertsStatus,
+  alertsSyncState = 'idle',
   testAlerts,
   saveAlertsConfig,
 }) => {
@@ -47,11 +55,22 @@ export const AlertsPanel: React.FC<AlertsPanelProps> = ({
           placeholder="Discord webhook" 
         />
       </div>
+      <div className="mb-3 text-[10px] uppercase tracking-widest text-slate-500">
+        Preview: token {alertsConfig.telegramBotToken ? maskSensitive(alertsConfig.telegramBotToken) : 'unset'}, webhook {alertsConfig.emailWebhookUrl ? 'set' : 'unset'}
+      </div>
 
       <div className="bg-slate-900 rounded-xl p-5 border border-slate-700 mb-6">
         <div className="flex justify-between items-center mb-4">
           <h3 className="text-lg font-semibold text-emerald-400">🔔 Konfigurace alertů</h3>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2 items-center">
+            <span className={`text-[10px] font-black uppercase tracking-widest px-2 py-1 rounded-full ${
+              alertsSyncState === 'synced' ? 'bg-emerald-900/60 text-emerald-300' :
+              alertsSyncState === 'cached' ? 'bg-amber-900/60 text-amber-300' :
+              alertsSyncState === 'error' ? 'bg-rose-900/60 text-rose-300' :
+              'bg-slate-700 text-slate-300'
+            }`}>
+              {alertsSyncState === 'synced' ? 'SYNCED' : alertsSyncState === 'cached' ? 'CACHE' : alertsSyncState === 'error' ? 'ERROR' : 'IDLE'}
+            </span>
             <button onClick={() => setShowAlertsConfig(!showAlertsConfig)} className="px-3 py-1 bg-slate-700 rounded hover:bg-slate-600">
               {showAlertsConfig ? 'Skrýt' : 'Zobrazit'} konfiguraci
             </button>

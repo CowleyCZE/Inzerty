@@ -13,10 +13,12 @@ import RealMarketTrendsPanel from './RealMarketTrendsPanel';
 
 const PriorityDashboard: React.FC = () => {
   const {
+    matches,
     stats,
     filter,
     setFilter,
     loading,
+    error,
     recalculating,
     activeTab,
     setActiveTab,
@@ -45,6 +47,21 @@ const PriorityDashboard: React.FC = () => {
       <div className="flex flex-col items-center justify-center p-20 text-slate-400 animate-pulse bg-slate-900/20 rounded-3xl border border-slate-800 shadow-2xl">
         <div className="w-12 h-12 border-4 border-sky-500 border-t-transparent rounded-full animate-spin mb-6 shadow-lg shadow-sky-500/20"></div>
         <div className="text-sm font-black uppercase tracking-widest text-sky-400">Analýza priorit v reálném čase...</div>
+      </div>
+    );
+  }
+
+  if (error && !stats && !matches.length) {
+    return (
+      <div className="p-6 rounded-3xl border border-rose-900/60 bg-rose-950/40 text-rose-200">
+        <div className="text-sm font-black uppercase tracking-widest">Priority dashboard unavailable</div>
+        <div className="mt-2 text-sm">{error}</div>
+        <button
+          onClick={recalculateAll}
+          className="mt-4 px-4 py-2 rounded-lg bg-rose-600 text-white text-xs font-black uppercase tracking-widest"
+        >
+          Retry
+        </button>
       </div>
     );
   }
@@ -136,10 +153,15 @@ const PriorityDashboard: React.FC = () => {
             getRecommendationColor={getRecommendationColor} 
             getScoreColor={getScoreColor} 
           />
+          {!filteredMatches.length && (
+            <div className="rounded-2xl border border-dashed border-slate-700 bg-slate-950/40 p-8 text-center text-slate-500">
+              Žádné shody pro vybraný filtr.
+            </div>
+          )}
         </div>
       )}
 
-      {/* Panels for other tabs (placeholder support) */}
+      {/* Panels for other tabs */}
       <div className="animate-in fade-in duration-500">
         {activeTab === 'capacity' && <UserCapacityPanel />}
         {activeTab === 'accuracy' && <HistoricalAccuracyPanel />}

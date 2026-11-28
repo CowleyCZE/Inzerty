@@ -3,22 +3,32 @@ import React, { useState, useEffect } from 'react';
 interface ServerStatus {
   frontend: boolean;
   backend: boolean;
+  db: boolean;
+  ollama: boolean;
+  ts?: string;
 }
 
 const ServerStatus: React.FC = () => {
-  const [status, setStatus] = useState<ServerStatus>({ frontend: true, backend: false });
+  const [status, setStatus] = useState<ServerStatus>({ frontend: true, backend: false, db: false, ollama: false });
 
   useEffect(() => {
     const checkServerStatus = async () => {
       try {
-        const response = await fetch('/api/status');
-        if (response.ok) {
-          setStatus({ frontend: true, backend: true });
-        } else {
-          setStatus({ frontend: true, backend: false });
+        const response = await fetch('http://localhost:3001/health');
+        const payload = await response.json().catch(() => null);
+        if (response.ok && payload) {
+          setStatus({
+            frontend: true,
+            backend: !!payload.backend,
+            db: !!payload.db,
+            ollama: !!payload.ollama,
+            ts: payload.ts,
+          });
+          return;
         }
-      } catch (error) {
-        setStatus({ frontend: true, backend: false });
+        setStatus({ frontend: true, backend: false, db: false, ollama: false });
+      } catch {
+        setStatus({ frontend: true, backend: false, db: false, ollama: false });
       }
     };
 
@@ -49,6 +59,13 @@ const ServerStatus: React.FC = () => {
       <h4 style={{ margin: '0 0 8px 0', fontSize: '14px', fontWeight: '600' }}>Server Status</h4>
       <StatusIndicator name="Frontend" isOnline={status.frontend} />
       <StatusIndicator name="Backend" isOnline={status.backend} />
+      <StatusIndicator name="DB" isOnline={status.db} />
+      <StatusIndicator name="Ollama" isOnline={status.ollama} />
+      {status.ts && (
+        <div style={{ marginTop: '6px', fontSize: '11px', color: '#6b7280' }}>
+          Last check: {new Date(status.ts).toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' })}
+        </div>
+      )}
     </div>
   );
 };

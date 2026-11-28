@@ -60,14 +60,14 @@ const ResultsDisplay: React.FC<ResultsDisplayProps> = ({ matchedAds, isLoading }
   const { 
     alertsConfig, setAlertsConfig, 
     showAlertsConfig, setShowAlertsConfig, 
-    alertsStatus, sendTopAlerts, saveAlertsConfig, testAlerts 
+    alertsStatus, alertsSyncState, sendTopAlerts, saveAlertsConfig, testAlerts 
   } = useAlertsConfig();
 
   // 6. Export logic
   const { 
     sheetsConfig, setSheetsConfig, 
     showSheetsConfig, setShowSheetsConfig, 
-    exportStatus, exportCsv, exportToGoogleSheets 
+    exportStatus, exportSyncState, exportCsv, saveSheetsConfig, exportToGoogleSheets 
   } = useExport({ 
     filteredMatches, 
     metaByMatch, 
@@ -149,7 +149,9 @@ const ResultsDisplay: React.FC<ResultsDisplayProps> = ({ matchedAds, isLoading }
         sheetsConfig={sheetsConfig}
         setSheetsConfig={setSheetsConfig}
         exportToGoogleSheets={exportToGoogleSheets}
+        saveSheetsConfig={saveSheetsConfig}
         exportStatus={exportStatus}
+        exportSyncState={exportSyncState}
       />
 
       <MatchFilters 
@@ -182,6 +184,7 @@ const ResultsDisplay: React.FC<ResultsDisplayProps> = ({ matchedAds, isLoading }
         showAlertsConfig={showAlertsConfig}
         setShowAlertsConfig={setShowAlertsConfig}
         alertsStatus={alertsStatus}
+        alertsSyncState={alertsSyncState}
         testAlerts={testAlerts}
         saveAlertsConfig={saveAlertsConfig}
       />
