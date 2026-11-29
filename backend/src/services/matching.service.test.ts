@@ -1,6 +1,30 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { findMatches } from './matching.service.js';
 import * as database from '../database.js';
+import type { AdRow } from '../database/types.js';
+
+const makeAd = (overrides: Partial<AdRow>): AdRow => ({
+  id: 'a1',
+  title: '',
+  price: null,
+  price_value: null,
+  location: null,
+  description: null,
+  date_posted: new Date().toISOString(),
+  url: '',
+  image_url: null,
+  ad_type: 'nabidka',
+  brand: '',
+  scraped_at: new Date().toISOString(),
+  model_ai: null,
+  embedding: null,
+  source: 'bazoscz',
+  external_id: null,
+  posted_at: null,
+  seller_info: null,
+  metadata: null,
+  ...overrides,
+});
 
 // Mocks
 vi.mock('../database.js', () => ({
@@ -49,7 +73,7 @@ describe('Matching Service', () => {
     // Override the mock for this specific test
     vi.mocked((await import('../utils/index.js')).ollamaManager.checkStatus).mockResolvedValue(true);
 
-    const mockOffer = {
+    const mockOffer = makeAd({
       id: 'o1',
       brand: 'Apple',
       url: 'url1',
@@ -58,9 +82,10 @@ describe('Matching Service', () => {
       description: 'Super stav',
       date_posted: new Date().toISOString(),
       model_ai: 'iPhone 13 Pro 128GB'
-    };
-    const mockDemand = {
+    });
+    const mockDemand = makeAd({
       id: 'd1',
+      ad_type: 'poptavka',
       brand: 'Apple',
       url: 'url2',
       price: '15000',
@@ -68,7 +93,7 @@ describe('Matching Service', () => {
       description: 'Rychlé jednání',
       date_posted: new Date().toISOString(),
       model_ai: 'iPhone 13 Pro 128GB'
-    };
+    });
 
     vi.mocked(database.getAllAdsByType).mockImplementation(async (type) => {
       if (type === 'nabidka') return [mockOffer];
@@ -89,22 +114,23 @@ describe('Matching Service', () => {
   });
 
   it('ignores matches where offer is more expensive than demand', async () => {
-     const mockOffer = {
+     const mockOffer = makeAd({
       id: 'o1',
       brand: 'Apple',
       url: 'url1',
       price: '20000',
       title: 'iPhone 13 Pro 128GB',
       description: 'Super stav',
-    };
-    const mockDemand = {
+    });
+    const mockDemand = makeAd({
       id: 'd1',
+      ad_type: 'poptavka',
       brand: 'Apple',
       url: 'url2',
       price: '15000',
       title: 'Koupím iPhone 13 Pro 128GB',
       description: 'Rychlé jednání',
-    };
+    });
 
     vi.mocked(database.getAllAdsByType).mockImplementation(async (type) => {
       if (type === 'nabidka') return [mockOffer];
@@ -120,7 +146,7 @@ describe('Matching Service', () => {
   it('matches offer when demand lists multiple storage variants (e.g. 256GB/512GB/1TB)', async () => {
     vi.mocked((await import('../utils/index.js')).ollamaManager.checkStatus).mockResolvedValue(true);
 
-    const mockOffer = {
+    const mockOffer = makeAd({
       id: 'o1',
       brand: 'Apple',
       url: 'url1',
@@ -129,9 +155,10 @@ describe('Matching Service', () => {
       description: 'Prodám',
       date_posted: new Date().toISOString(),
       model_ai: 'iPhone 17 Pro 256GB',
-    };
-    const mockDemand = {
+    });
+    const mockDemand = makeAd({
       id: 'd1',
+      ad_type: 'poptavka',
       brand: 'Apple',
       url: 'url2',
       price: '25000',
@@ -140,7 +167,7 @@ describe('Matching Service', () => {
       description: 'Různé varianty',
       date_posted: new Date().toISOString(),
       model_ai: 'iPhone 17 Pro',
-    };
+    });
 
     vi.mocked(database.getAllAdsByType).mockImplementation(async (type) => {
       if (type === 'nabidka') return [mockOffer];
@@ -156,7 +183,7 @@ describe('Matching Service', () => {
   it('does not match when offer storage is not in demand storage variants', async () => {
     vi.mocked((await import('../utils/index.js')).ollamaManager.checkStatus).mockResolvedValue(true);
 
-    const mockOffer = {
+    const mockOffer = makeAd({
       id: 'o1',
       brand: 'Apple',
       url: 'url1',
@@ -165,9 +192,10 @@ describe('Matching Service', () => {
       description: 'Prodám',
       date_posted: new Date().toISOString(),
       model_ai: 'iPhone 17 Pro 128GB',
-    };
-    const mockDemand = {
+    });
+    const mockDemand = makeAd({
       id: 'd1',
+      ad_type: 'poptavka',
       brand: 'Apple',
       url: 'url2',
       price: '25000',
@@ -175,7 +203,7 @@ describe('Matching Service', () => {
       description: '',
       date_posted: new Date().toISOString(),
       model_ai: 'iPhone 17 Pro',
-    };
+    });
 
     vi.mocked(database.getAllAdsByType).mockImplementation(async (type) => {
       if (type === 'nabidka') return [mockOffer];

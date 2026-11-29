@@ -59,7 +59,7 @@ const extractPrice = (value: string | number | null | undefined): number => {
   if (typeof value === 'number') return value;
   if (!value) return 0;
   const match = String(value).replace(/\s/g, '').match(/(\d+(?:[.,]\d+)?)/);
-  return match ? Number(match[1].replace(',', '.')) : 0;
+  return match ? Number(match[1]!.replace(',', '.')) : 0;
 };
 
 const parseSellerIdentifier = (match: any): string => {
@@ -412,7 +412,7 @@ export const analyzeFull = async (req: Request, res: Response): Promise<void> =>
 };
 
 export const analyze = async (req: Request, res: Response): Promise<void> => {
-  const matchKey = req.params.matchKey;
+  const matchKey = req.params.matchKey!;
   const row = await loadAnalysisRow(matchKey);
   if (!row) {
     res.status(404).json({ message: 'Match not found' });
@@ -442,7 +442,7 @@ export const report = async (_req: Request, res: Response): Promise<void> => {
 };
 
 export const history = async (req: Request, res: Response): Promise<void> => {
-  const matchKey = typeof req.params.matchKey === 'string' ? req.params.matchKey : undefined;
+  const matchKey = typeof req.params.matchKey! === 'string' ? req.params.matchKey! : undefined;
   const rows = await getFraudAnalysisHistory(matchKey);
   res.json({ history: rows.map((row) => ({ ...row, flags: parseJson<FraudFlag[]>(row.flags, []) })) });
 };
@@ -465,5 +465,5 @@ export const saveThresholdsRoute = async (req: Request, res: Response): Promise<
 };
 
 export const sellerReputation = async (req: Request, res: Response): Promise<void> => {
-  res.json({ reputation: await getSellerReputation(req.params.sellerId) });
+  res.json({ reputation: await getSellerReputation(req.params.sellerId!) });
 };

@@ -105,7 +105,7 @@ export const findMatches = async (
 
     // Naplnit cache cen podle brandu pro priceTrustScore
     for (const ad of allOffers) {
-      const p = parsePrice(ad.price);
+      const p = parsePrice(ad.price ?? '');
       if (p !== null && ad.brand) {
         if (!offerPricesByBrand[ad.brand]) offerPricesByBrand[ad.brand] = [];
         offerPricesByBrand[ad.brand]!.push(p);

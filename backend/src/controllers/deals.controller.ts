@@ -115,7 +115,7 @@ const normalizeDeal = (row: any) => ({
 });
 
 export const getState = async (req: Request, res: Response): Promise<void> => {
-  const matchKey = req.params.matchKey;
+  const matchKey = req.params.matchKey!;
   let state = await getDealState(matchKey);
   if (!state) {
     await initDealState(matchKey);
@@ -125,7 +125,7 @@ export const getState = async (req: Request, res: Response): Promise<void> => {
 };
 
 export const updateState = async (req: Request, res: Response): Promise<void> => {
-  const matchKey = req.params.matchKey;
+  const matchKey = req.params.matchKey!;
   const newState = req.body?.state;
   if (!newState) {
     res.status(400).json({ message: 'state is required' });

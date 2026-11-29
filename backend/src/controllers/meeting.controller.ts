@@ -165,17 +165,17 @@ export const sendReminder = async (req: Request, res: Response): Promise<void> =
 };
 
 export const cancelMeeting = async (req: Request, res: Response): Promise<void> => {
-  await initDealState(req.params.matchKey);
-  await updateCalendarEventStatus(req.params.matchKey, 'cancelled');
-  await updateDealState(req.params.matchKey, 'cancelled');
-  res.json({ success: true, event: await getCalendarEvent(req.params.matchKey), dealState: await getDealState(req.params.matchKey) });
+  await initDealState(req.params.matchKey!);
+  await updateCalendarEventStatus(req.params.matchKey!, 'cancelled');
+  await updateDealState(req.params.matchKey!, 'cancelled');
+  res.json({ success: true, event: await getCalendarEvent(req.params.matchKey!), dealState: await getDealState(req.params.matchKey!) });
 };
 
 export const completeMeeting = async (req: Request, res: Response): Promise<void> => {
-  await initDealState(req.params.matchKey);
-  await updateCalendarEventStatus(req.params.matchKey, 'completed');
-  await updateDealState(req.params.matchKey, 'completed');
-  res.json({ success: true, event: await getCalendarEvent(req.params.matchKey), dealState: await getDealState(req.params.matchKey) });
+  await initDealState(req.params.matchKey!);
+  await updateCalendarEventStatus(req.params.matchKey!, 'completed');
+  await updateDealState(req.params.matchKey!, 'completed');
+  res.json({ success: true, event: await getCalendarEvent(req.params.matchKey!), dealState: await getDealState(req.params.matchKey!) });
 };
 
 export const feedback = async (req: Request, res: Response): Promise<void> => {
@@ -209,7 +209,7 @@ export const feedback = async (req: Request, res: Response): Promise<void> => {
 };
 
 export const feedbackByMatch = async (req: Request, res: Response): Promise<void> => {
-  const row = await getMeetingFeedback(req.params.matchKey);
+  const row = await getMeetingFeedback(req.params.matchKey!);
   res.json({ feedback: row });
 };
 
