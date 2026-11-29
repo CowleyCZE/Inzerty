@@ -23,6 +23,7 @@ import emailRoutes from './email.routes.js';
 import dealsRoutes from './deals.routes.js';
 import conversationsRoutes from './conversations.routes.js';
 import reportsRoutes from './reports.routes.js';
+import analyticsRoutes from './analytics.routes.js';
 import automationRoutes from './automation.routes.js';
 
 const router = Router();
@@ -50,6 +51,7 @@ router.use('/email', emailRoutes);
 router.use('/deals', dealsRoutes);
 router.use('/conversations', conversationsRoutes);
 router.use('/reports', reportsRoutes);
+router.use('/analytics', analyticsRoutes);
 router.use('/automation', automationRoutes);
 
 export default router;

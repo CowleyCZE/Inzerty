@@ -6,23 +6,35 @@ import {
   saveEmailSettings,
   saveEmailTemplate,
 } from '../database.js';
+import { maskSecret, isMasked } from '../utils/secrets.js';
+
+const maskSmtpPass = (settings: Record<string, any> | null): Record<string, any> | null => {
+  if (!settings) return settings;
+  const pass = settings.smtp_pass ?? settings.smtpPass;
+  const masked = { ...settings };
+  if (settings.smtp_pass !== undefined) masked.smtp_pass = maskSecret(pass);
+  if (settings.smtpPass !== undefined) masked.smtpPass = maskSecret(pass);
+  return masked;
+};
 
 export const getSettings = async (_req: Request, res: Response): Promise<void> => {
-  res.json({ settings: await getEmailSettings() });
+  res.json({ settings: maskSmtpPass(await getEmailSettings() as unknown as Record<string, any> | null) });
 };
 
 export const saveSettingsRoute = async (req: Request, res: Response): Promise<void> => {
+  const existing = await getEmailSettings();
+  const providedPass = req.body?.smtp_pass ?? req.body?.smtpPass;
   await saveEmailSettings({
     smtpHost: req.body?.smtp_host ?? req.body?.smtpHost,
     smtpPort: Number(req.body?.smtp_port ?? req.body?.smtpPort ?? 587),
     smtpUser: req.body?.smtp_user ?? req.body?.smtpUser,
-    smtpPass: req.body?.smtp_pass ?? req.body?.smtpPass,
+    smtpPass: isMasked(providedPass) || !providedPass ? existing?.smtpPass : providedPass,
     smtpSecure: !!(req.body?.smtp_secure ?? req.body?.smtpSecure),
     fromEmail: req.body?.from_email ?? req.body?.fromEmail,
     fromName: req.body?.from_name ?? req.body?.fromName,
     enabled: !!req.body?.enabled,
   });
-  res.json({ success: true, settings: await getEmailSettings() });
+  res.json({ success: true, settings: maskSmtpPass(await getEmailSettings() as unknown as Record<string, any> | null) });
 };
 
 export const getTemplates = async (_req: Request, res: Response): Promise<void> => {
