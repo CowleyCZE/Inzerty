@@ -194,7 +194,7 @@ Všechny nastavení se provádějí přes **environment proměnné** v souboru `
 
 ```bash
 # Není potřeba nic nastavovat!
-# Aplikace automaticky použije SQLite databázi: backend/inzerty.db
+# Aplikace automaticky použije SQLite databázi: backend/data/inzerty.db (cestu lze změnit přes SQLITE_PATH, pro testy :memory:)
 ```
 
 ### 2️⃣ PostgreSQL (volitelné)

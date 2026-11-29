@@ -76,9 +76,8 @@ describe('API Endpoints', () => {
     const saved = res.body.metas.find((m: any) => m.match_key === 'test-123' || m.matchKey === 'test-123');
     expect(saved).toBeTruthy();
   });
-});
 
-describe('API Autentizace', () => {
+  describe('API Autentizace', () => {
   const saved = { key: process.env.API_KEY, env: process.env.NODE_ENV };
   afterEach(() => {
     if (saved.key === undefined) delete process.env.API_KEY;
@@ -116,15 +115,7 @@ describe('API Autentizace', () => {
   });
 });
 
-describe('Maskování tajemství', () => {
-  beforeAll(async () => {
-    await initDb();
-  });
-
-  afterAll(async () => {
-    await closeDbConnections();
-  });
-
+  describe('Maskování tajemství', () => {
   it('GET /alerts/config nikdy nevrací celý token', async () => {
     await request(app).post('/alerts/config').send({ telegramBotToken: '123456:AA-heslo-789012' });
     const res = await request(app).get('/alerts/config');
@@ -149,4 +140,5 @@ describe('Maskování tajemství', () => {
     expect(res.body.config.apiKey).toBe('••••1234');
     expect(res.body.config.hasApiKey).toBe(true);
   });
+});
 });

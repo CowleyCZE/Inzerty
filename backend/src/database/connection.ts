@@ -26,8 +26,16 @@ let postgresPool: any = null;
 export const getSqliteDb = async (): Promise<Database> => {
   if (sqliteDb) return sqliteDb;
 
+  const filename = process.env.SQLITE_PATH?.trim()
+    || path.join(__dirname, '..', 'data', 'inzerty.db');
+
+  if (filename !== ':memory:') {
+    const fs = await import('fs');
+    fs.mkdirSync(path.dirname(filename), { recursive: true });
+  }
+
   sqliteDb = await open({
-    filename: path.join(__dirname, '..', 'inzerty.db'),
+    filename,
     driver: sqlite3.Database,
   });
 
