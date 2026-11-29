@@ -48,9 +48,14 @@ export const getPgPool = (): any => {
     throw new Error('PostgreSQL mode requires the "pg" package to be installed.');
   }
 
-  postgresPool = new Pool({
-    connectionString: process.env.DATABASE_URL || 'postgresql://postgres:postgres@localhost:5432/inzerty',
-  });
+  const connectionString = process.env.DATABASE_URL?.trim();
+  if (!connectionString) {
+    throw new Error(
+      'DB_CLIENT=postgres vyžaduje DATABASE_URL (viz backend/.env.example). Výchozí přihlašovací údaje už nejsou podporovány.',
+    );
+  }
+
+  postgresPool = new Pool({ connectionString });
   return postgresPool;
 };
 
