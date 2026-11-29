@@ -102,6 +102,27 @@ describe('API Endpoints', () => {
     expect(res.body.db).toBe(true);
   });
 
+  it('POST /export/csv - chrání proti CSV/formula injection', async () => {
+    const res = await request(app)
+      .post('/export/csv')
+      .send({ rows: [{ title: '=HYPERLINK("http://x")', note: 'řádek\ndruhý' }] });
+    expect(res.status).toBe(200);
+    expect(res.body.csv).toContain("'=HYPERLINK");
+    expect(res.body.csv).not.toContain('\nřádek');
+  });
+
+  it('POST /alerts/notify - bez pole matches vrací 400', async () => {
+    const res = await request(app).post('/alerts/notify').send({});
+    expect(res.status).toBe(400);
+  });
+
+  it('POST /match-meta - nevalidní status/priority vrací 400', async () => {
+    const res = await request(app)
+      .post('/match-meta')
+      .send({ matchKey: 'test__invalid', status: 'neplatny' });
+    expect(res.status).toBe(400);
+  });
+
   it('CORS - povolený origin dostane hlavičku, cizí ne', async () => {
     const allowed = await request(app)
       .get('/logs')

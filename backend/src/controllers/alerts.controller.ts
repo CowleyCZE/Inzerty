@@ -157,10 +157,18 @@ export const test = async (_req: Request, res: Response): Promise<void> => {
 };
 
 export const notify = async (req: Request, res: Response): Promise<void> => {
+  if (!Array.isArray(req.body?.matches)) {
+    res.status(400).json({ success: false, message: 'matches musí být pole.' });
+    return;
+  }
   const config = await loadConfig();
-  const matches = Array.isArray(req.body?.matches) ? req.body.matches : [];
+  const matches = req.body.matches;
   const minProfit = Number(req.body?.minProfit ?? config.minProfit);
   const minScore = Number(req.body?.minScore ?? config.minScore);
+  if (!Number.isFinite(minProfit) || !Number.isFinite(minScore)) {
+    res.status(400).json({ success: false, message: 'minProfit a minScore musí být čísla.' });
+    return;
+  }
   const topMatches = matches.filter((match: any) => Number(match.arbitrageScore || 0) >= minProfit && Number(match.overallScore || match.realOpportunityScore || 0) >= minScore);
 
   for (const match of topMatches) {
