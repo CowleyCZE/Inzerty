@@ -57,6 +57,25 @@ describe('API Endpoints', () => {
     expect(res.status).toBe(400);
     expect(res.body.success).toBe(false);
   });
+
+  it('GET /match-meta vrací seznam metadat', async () => {
+    const res = await request(app).get('/match-meta');
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    expect(Array.isArray(res.body.metas)).toBe(true);
+  });
+
+  it('POST + GET /match-meta uloží a načte metadata', async () => {
+    await request(app).post('/match-meta').send({
+      matchKey: 'test-123',
+      status: 'contacted',
+      note: 'Poznámka',
+      priority: 'high',
+    });
+    const res = await request(app).get('/match-meta');
+    const saved = res.body.metas.find((m: any) => m.match_key === 'test-123' || m.matchKey === 'test-123');
+    expect(saved).toBeTruthy();
+  });
 });
 
 describe('API Autentizace', () => {

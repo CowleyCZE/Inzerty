@@ -3,7 +3,7 @@
  */
 
 import type { Request, Response } from 'express';
-import { saveMatchMeta, getDailyMetaStats } from '../database.js';
+import { saveMatchMeta, getDailyMetaStats, getAllMatchMeta } from '../database.js';
 
 export const save = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -16,6 +16,15 @@ export const save = async (req: Request, res: Response): Promise<void> => {
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ message: 'Error saving match meta' });
+  }
+};
+
+export const list = async (_req: Request, res: Response): Promise<void> => {
+  try {
+    const metas = await getAllMatchMeta();
+    res.json({ success: true, metas });
+  } catch (error) {
+    res.status(500).json({ message: 'Error loading match meta' });
   }
 };
 
