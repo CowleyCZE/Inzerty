@@ -11,6 +11,7 @@
 
 import axios, { type AxiosInstance, type AxiosResponse } from 'axios';
 import { type Ad, type AdSource, type ScraperResult, type ScraperConfig } from '../../../types.js';
+import { checkRobots } from '../utils/robots.js';
 
 export interface ScrapingOptions {
   stopOnKnownAd: boolean;
@@ -29,7 +30,7 @@ export interface ScrapingProgress {
 export abstract class BaseScraper {
   protected readonly source: AdSource;
   protected readonly baseUrl: string;
-  protected readonly config: ScraperConfig;
+  protected config: ScraperConfig;
   protected axiosInstance: AxiosInstance;
   protected seenUrls: Set<string> = new Set();
   protected progress: ScrapingProgress = {
@@ -162,9 +163,14 @@ export abstract class BaseScraper {
   }
 
   /**
-   * Načte HTML stránku
+   * Načte HTML stránku (respektuje robots.txt – vrátí null při blokaci)
    */
-  protected async fetchPage(url: string): Promise<string> {
+  protected async fetchPage(url: string): Promise<string | null> {
+    const robots = await checkRobots(url).catch(() => ({ allowed: true as const }));
+    if (!robots.allowed) {
+      console.warn(`[Scraper:${this.source}] ${robots.reason ?? 'blokováno robots.txt'}: ${url}`);
+      return null;
+    }
     const response = await this.getWithRetry(url);
     return response.data;
   }
@@ -198,6 +204,10 @@ export abstract class BaseScraper {
       try {
         const fullUrl = url.startsWith('http') ? url : `${this.baseUrl}${url}`;
         const html = await this.fetchPage(fullUrl);
+        if (html === null) {
+          this.progress.warnings.push(`URL přeskočena dle robots.txt: ${fullUrl}`);
+          continue;
+        }
         pagesScraped++;
 
         const ads = await this.parseAds(html, adType);

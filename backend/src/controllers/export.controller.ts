@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express';
 import { queryOne, runQuery } from '../utils/index.js';
+import { maskConfig, mergeConfig } from '../utils/secrets.js';
 
 interface SheetsConfig {
   apiKey: string;
@@ -62,13 +63,19 @@ const saveConfig = async (config: SheetsConfig): Promise<void> => {
 const rowsToCsv = (rows: Array<Record<string, any>>): string => {
   if (!rows.length) return '';
   const headers = Array.from(
-    rows.reduce((set, row) => {
+    rows.reduce((set: Set<string>, row) => {
       Object.keys(row || {}).forEach((key) => set.add(key));
       return set;
     }, new Set<string>()),
   );
   const escape = (value: any) => {
-    const text = value === null || value === undefined ? '' : String(value);
+    let text = value === null || value === undefined ? ''
+      : typeof value === 'object' ? JSON.stringify(value)
+      : String(value);
+    const isPlainNumber = /^-?\d+([.,]\d+)?$/.test(text);
+    if (/^[=+@\t\r]/.test(text) || (text.startsWith('-') && !isPlainNumber)) {
+      text = `'${text}`;
+    }
     return `"${text.replace(/"/g, '""')}"`;
   };
   return [headers.join(','), ...rows.map((row) => headers.map((key) => escape(row[key])).join(','))].join('\n');
@@ -85,18 +92,31 @@ export const exportCsv = async (req: Request, res: Response): Promise<void> => {
   res.json({ success: true, csv, count: rows.length });
 };
 
+const SHEETS_SECRET_FIELDS = ['apiKey', 'webhookUrl'];
+
 export const getSheetsConfig = async (_req: Request, res: Response): Promise<void> => {
-  res.json({ config: await loadConfig() });
+  res.json({
+    config: maskConfig(await loadConfig() as unknown as Record<string, unknown>, SHEETS_SECRET_FIELDS),
+  });
 };
 
 export const saveSheetsConfig = async (req: Request, res: Response): Promise<void> => {
-  const config: SheetsConfig = {
-    apiKey: String(req.body?.apiKey ?? req.body?.api_key ?? ''),
-    spreadsheetId: String(req.body?.spreadsheetId ?? req.body?.spreadsheet_id ?? ''),
-    sheetName: String(req.body?.sheetName ?? req.body?.sheet_name ?? defaultConfig.sheetName),
-    webhookUrl: String(req.body?.webhookUrl ?? req.body?.webhook_url ?? ''),
-    useWebhook: !!(req.body?.useWebhook ?? req.body?.use_webhook),
-  };
+  const existing = await loadConfig();
+  const merged = mergeConfig(
+    existing as unknown as Record<string, unknown>,
+    req.body,
+    {
+      fields: {
+        apiKey: 'string',
+        spreadsheetId: 'string',
+        sheetName: 'string',
+        webhookUrl: 'string',
+        useWebhook: 'boolean',
+      },
+      secrets: SHEETS_SECRET_FIELDS,
+    },
+  );
+  const config = merged as unknown as SheetsConfig;
 
   if (config.webhookUrl) {
     try {
@@ -112,7 +132,7 @@ export const saveSheetsConfig = async (req: Request, res: Response): Promise<voi
   }
 
   await saveConfig(config);
-  res.json({ success: true, config });
+  res.json({ success: true, config: maskConfig(config as unknown as Record<string, unknown>, SHEETS_SECRET_FIELDS) });
 };
 
 export const exportToSheets = async (req: Request, res: Response): Promise<void> => {

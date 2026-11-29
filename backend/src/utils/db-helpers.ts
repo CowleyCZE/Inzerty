@@ -13,7 +13,7 @@ export const queryAll = async <T>(
   }
 
   const db = await getSqliteDb();
-  return db.all<T>(sqliteQuery, sqliteParams);
+  return db.all<T[]>(sqliteQuery, sqliteParams);
 };
 
 export const queryOne = async <T>(

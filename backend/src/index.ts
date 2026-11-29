@@ -5,17 +5,20 @@
 import 'dotenv/config';
 import app from './app.js';
 import { initDb } from './database.js';
+import { closeDbConnections } from './database/connection.js';
 import { wsService } from './websocket.js';
 import { ollamaManager } from './utils/ollama-manager.js';
 import { runtimeLogger } from './utils/logger.js';
 
 const PORT = Number(process.env.PORT) || 3001;
 const WS_PORT = Number(process.env.WS_PORT) || 3002;
+const HOST = process.env.HOST || '127.0.0.1';
 
 // Global Error Handling
 process.on('uncaughtException', (err) => {
     console.error('Critical Uncaught Exception:', err);
     runtimeLogger.error(`Kritická chyba systému: ${err.message}`);
+    process.exit(1);
 });
 
 process.on('unhandledRejection', (reason) => {
@@ -37,8 +40,8 @@ const bootstrap = async () => {
         runtimeLogger.info(`WebSocket server připraven na portu ${WS_PORT}`);
 
         // 3. Start Express Server
-        const server = app.listen(PORT, () => {
-            runtimeLogger.success(`🚀 REST API běží na http://localhost:${PORT}`);
+        const server = app.listen(PORT, HOST, () => {
+            runtimeLogger.success(`🚀 REST API běží na http://${HOST}:${PORT}`);
             runtimeLogger.success(`📡 WebSockets běží na ws://localhost:${WS_PORT}`);
         });
 
@@ -54,9 +57,19 @@ const bootstrap = async () => {
         // Graceful Shutdown
         const shutdown = () => {
             runtimeLogger.info('Vypínám server...');
-            server.close(() => {
+            const forceExit = setTimeout(() => {
+                runtimeLogger.error('Vypínání překročilo 10 s, ukonuji násilně.');
+                process.exit(1);
+            }, 10_000);
+            server.close(async () => {
+                try {
+                    await closeDbConnections();
+                } catch (err) {
+                    runtimeLogger.error(`Chyba při zavírání databáze: ${err instanceof Error ? err.message : err}`);
+                }
                 ollamaManager.dispose();
                 wsService.dispose();
+                clearTimeout(forceExit);
                 runtimeLogger.info('Server bezpečně ukončen.');
                 process.exit(0);
             });
@@ -72,6 +85,3 @@ const bootstrap = async () => {
 };
 
 bootstrap();
-
-// Keep process alive
-process.stdin.resume();

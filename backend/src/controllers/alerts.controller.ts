@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express';
 import { runtimeLogger } from '../utils/logger.js';
 import { queryOne, runQuery } from '../utils/index.js';
+import { maskConfig, mergeConfig } from '../utils/secrets.js';
 import { wsService } from '../websocket.js';
 
 interface AlertsConfig {
@@ -104,21 +105,34 @@ const saveConfig = async (config: AlertsConfig): Promise<void> => {
   );
 };
 
+const ALERT_SECRET_FIELDS = ['telegramBotToken', 'emailWebhookUrl', 'discordWebhookUrl'];
+
 export const getConfig = async (_req: Request, res: Response): Promise<void> => {
-  res.json({ config: await loadConfig() });
+  res.json({
+    config: maskConfig(await loadConfig() as unknown as Record<string, unknown>, ALERT_SECRET_FIELDS),
+  });
 };
 
 export const saveConfigRoute = async (req: Request, res: Response): Promise<void> => {
-  const config: AlertsConfig = {
-    telegramBotToken: String(req.body?.telegramBotToken ?? ''),
-    telegramChatId: String(req.body?.telegramChatId ?? ''),
-    emailWebhookUrl: String(req.body?.emailWebhookUrl ?? ''),
-    discordWebhookUrl: String(req.body?.discordWebhookUrl ?? ''),
-    minProfit: Number(req.body?.minProfit ?? defaultConfig.minProfit),
-    minScore: Number(req.body?.minScore ?? defaultConfig.minScore),
-    enabled: !!req.body?.enabled,
-    autoSendAfterCompare: req.body?.autoSendAfterCompare !== false,
-  };
+  const existing = await loadConfig();
+  const merged = mergeConfig(
+    existing as unknown as Record<string, unknown>,
+    req.body,
+    {
+      fields: {
+        telegramBotToken: 'string',
+        telegramChatId: 'string',
+        emailWebhookUrl: 'string',
+        discordWebhookUrl: 'string',
+        minProfit: 'number',
+        minScore: 'number',
+        enabled: 'boolean',
+        autoSendAfterCompare: 'boolean',
+      },
+      secrets: ALERT_SECRET_FIELDS,
+    },
+  );
+  const config = merged as unknown as AlertsConfig;
 
   const invalidField =
     !isHttpUrl(config.emailWebhookUrl) ? 'emailWebhookUrl'
@@ -130,7 +144,7 @@ export const saveConfigRoute = async (req: Request, res: Response): Promise<void
   }
 
   await saveConfig(config);
-  res.json({ success: true, config });
+  res.json({ success: true, config: maskConfig(config as unknown as Record<string, unknown>, ALERT_SECRET_FIELDS) });
 };
 
 export const test = async (_req: Request, res: Response): Promise<void> => {
@@ -147,8 +161,12 @@ export const test = async (_req: Request, res: Response): Promise<void> => {
 };
 
 export const notify = async (req: Request, res: Response): Promise<void> => {
+  if (!Array.isArray(req.body?.matches)) {
+    res.status(400).json({ success: false, message: 'Pole "matches" je povinné.' });
+    return;
+  }
   const config = await loadConfig();
-  const matches = Array.isArray(req.body?.matches) ? req.body.matches : [];
+  const matches: any[] = req.body.matches;
   const minProfit = Number(req.body?.minProfit ?? config.minProfit);
   const minScore = Number(req.body?.minScore ?? config.minScore);
   const topMatches = matches.filter((match: any) => Number(match.arbitrageScore || 0) >= minProfit && Number(match.overallScore || match.realOpportunityScore || 0) >= minScore);

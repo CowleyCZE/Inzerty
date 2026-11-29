@@ -7,6 +7,13 @@ import { clearDatabase } from '../database.js';
 import { pushRuntimeLog } from '../utils/logger.js';
 
 export const clear = async (req: Request, res: Response): Promise<void> => {
+  if (req.body?.confirm !== 'SMAZAT') {
+    res.status(400).json({
+      success: false,
+      message: 'Nevratné mazání databáze je potřeba potvrdit tělem { "confirm": "SMAZAT" }.',
+    });
+    return;
+  }
   try {
     await clearDatabase();
     pushRuntimeLog('Databáze byla vymazána.', 'success');

@@ -26,8 +26,16 @@ let postgresPool: any = null;
 export const getSqliteDb = async (): Promise<Database> => {
   if (sqliteDb) return sqliteDb;
 
+  const filename = process.env.SQLITE_PATH?.trim()
+    || path.join(__dirname, '..', 'data', 'inzerty.db');
+
+  if (filename !== ':memory:') {
+    const fs = await import('fs');
+    fs.mkdirSync(path.dirname(filename), { recursive: true });
+  }
+
   sqliteDb = await open({
-    filename: path.join(__dirname, '..', 'inzerty.db'),
+    filename,
     driver: sqlite3.Database,
   });
 
@@ -41,6 +49,13 @@ export const getSqliteDb = async (): Promise<Database> => {
 export const getPgPool = (): any => {
   if (postgresPool) return postgresPool;
 
+  const connectionString = process.env.DATABASE_URL?.trim();
+  if (!connectionString) {
+    throw new Error(
+      'DB_CLIENT=postgres vyžaduje proměnnou DATABASE_URL (nastav ji v backend/.env – viz backend/.env.example).',
+    );
+  }
+
   let Pool: any;
   try {
     ({ Pool } = require('pg'));
@@ -48,9 +63,7 @@ export const getPgPool = (): any => {
     throw new Error('PostgreSQL mode requires the "pg" package to be installed.');
   }
 
-  postgresPool = new Pool({
-    connectionString: process.env.DATABASE_URL || 'postgresql://postgres:postgres@localhost:5432/inzerty',
-  });
+  postgresPool = new Pool({ connectionString });
   return postgresPool;
 };
 

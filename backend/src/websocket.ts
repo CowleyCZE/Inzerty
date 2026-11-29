@@ -1,10 +1,33 @@
 import { WebSocketServer, WebSocket } from 'ws';
 import { IncomingMessage } from 'http';
+import { timingSafeEqual } from 'node:crypto';
+
+const HEARTBEAT_INTERVAL_MS = 30_000;
+const MAX_MATCH_KEYS = 50;
 
 interface Client extends WebSocket {
   userId?: string;
   matchKeys?: string[];
+  isAlive?: boolean;
 }
+
+/**
+ * Ověření tokenu pro WS spojení (stejná logika jako requireApiKey u REST API).
+ * Platný token se posílá jako `?token=`. Bez nastaveného API_KEY je spojení
+ * povolené jen mimo produkci.
+ */
+export const verifyWsToken = (token: string | null): boolean => {
+  const expected = process.env.API_KEY?.trim();
+
+  if (!expected) {
+    return process.env.NODE_ENV !== 'production';
+  }
+
+  const provided = (token ?? '').trim();
+  const bufA = Buffer.from(provided);
+  const bufB = Buffer.from(expected);
+  return bufA.length === bufB.length && timingSafeEqual(bufA, bufB);
+};
 
 interface Notification {
   type: 'match_created' | 'match_updated' | 'fraud_alert' | 'meeting_reminder' | 'verification_code';
@@ -17,8 +40,9 @@ interface Notification {
 
 class WebSocketService {
   private wss: WebSocketServer | null = null;
-  private clients: Map<string, Client> = new Map();
+  private clients: Map<string, Set<Client>> = new Map();
   private matchSubscribers: Map<string, Set<Client>> = new Map();
+  private heartbeat: NodeJS.Timeout | null = null;
 
   initialize(port: number) {
     try {
@@ -26,14 +50,31 @@ class WebSocketService {
 
       this.wss.on('connection', (ws: Client, request: IncomingMessage) => {
       const url = new URL(request.url || '', `http://localhost:${port}`);
+
+      if (!verifyWsToken(url.searchParams.get('token'))) {
+        console.warn('🔌 WS spojení odmítnuto: neplatný token');
+        ws.close(1008, 'Neplatný token');
+        return;
+      }
+
       const userId = url.searchParams.get('userId') || 'anonymous';
-      const matchKeys = url.searchParams.get('matchKeys')?.split(',') || [];
+      const matchKeys = (url.searchParams.get('matchKeys')?.split(',') || [])
+        .filter(Boolean)
+        .slice(0, MAX_MATCH_KEYS);
 
       ws.userId = userId;
       ws.matchKeys = matchKeys;
+      ws.isAlive = true;
 
       console.log(`🔌 Client connected: ${userId}`);
-      this.clients.set(userId, ws);
+      if (!this.clients.has(userId)) {
+        this.clients.set(userId, new Set());
+      }
+      this.clients.get(userId)?.add(ws);
+
+      ws.on('pong', () => {
+        ws.isAlive = true;
+      });
 
       // Subscribe to match updates
       matchKeys.forEach(key => {
@@ -54,7 +95,11 @@ class WebSocketService {
 
       ws.on('close', () => {
         console.log(`🔌 Client disconnected: ${userId}`);
-        this.clients.delete(userId);
+        const userClients = this.clients.get(userId);
+        userClients?.delete(ws);
+        if (userClients && userClients.size === 0) {
+          this.clients.delete(userId);
+        }
         
         // Unsubscribe from matches
         matchKeys.forEach(key => {
@@ -83,6 +128,21 @@ class WebSocketService {
         console.error('WebSocket Server Error:', error);
       });
 
+      if (this.heartbeat) {
+        clearInterval(this.heartbeat);
+      }
+      this.heartbeat = setInterval(() => {
+        this.wss?.clients.forEach((socket) => {
+          const client = socket as Client;
+          if (client.isAlive === false) {
+            client.terminate();
+            return;
+          }
+          client.isAlive = false;
+          client.ping();
+        });
+      }, HEARTBEAT_INTERVAL_MS);
+
     } catch (error) {
       console.error(`Failed to initialize WebSocket server on port ${port}:`, error);
     }
@@ -105,6 +165,10 @@ class WebSocketService {
   private subscribeToMatch(client: Client, matchKey: string) {
     if (!client.matchKeys) {
       client.matchKeys = [];
+    }
+    if (client.matchKeys.length >= MAX_MATCH_KEYS) {
+      console.warn(`Client ${client.userId} překročil limit ${MAX_MATCH_KEYS} odebíraných shod`);
+      return;
     }
     if (!client.matchKeys.includes(matchKey)) {
       client.matchKeys.push(matchKey);
@@ -141,10 +205,10 @@ class WebSocketService {
   }
 
   public sendToUser(userId: string, notification: Notification) {
-    const client = this.clients.get(userId);
-    if (client) {
+    const userClients = this.clients.get(userId);
+    userClients?.forEach(client => {
       this.sendToClient(client, notification);
-    }
+    });
   }
 
   public sendToMatchSubscribers(matchKey: string, notification: Notification) {
@@ -157,8 +221,10 @@ class WebSocketService {
   }
 
   public broadcast(notification: Notification) {
-    this.clients.forEach(client => {
-      this.sendToClient(client, notification);
+    this.clients.forEach(userClients => {
+      userClients.forEach(client => {
+        this.sendToClient(client, notification);
+      });
     });
   }
 
@@ -206,6 +272,11 @@ class WebSocketService {
     });
   }
 
+  public getPort(): number | null {
+    const address = this.wss?.address();
+    return typeof address === 'object' && address ? address.port : null;
+  }
+
   public getStats() {
     return {
       connectedClients: this.clients.size,
@@ -216,8 +287,19 @@ class WebSocketService {
 
   public dispose() {
     // Cleanup resources
+    if (this.heartbeat) {
+      clearInterval(this.heartbeat);
+      this.heartbeat = null;
+    }
+    this.clients.forEach(set => {
+      set.forEach(client => client.terminate());
+    });
     this.clients.clear();
     this.matchSubscribers.clear();
+    if (this.wss) {
+      this.wss.close(() => undefined);
+      this.wss = null;
+    }
   }
 }
 

@@ -25,6 +25,9 @@ import { pushRuntimeLog } from '../utils/logger.js';
 import { ollamaManager, getAICacheKey, getCachedAIResponse, setCachedAIResponse } from '../utils/index.js';
 import axios from 'axios';
 
+// Fixní náklady obchodu (poštovné/provize) – konfigurovatelné přes ARBITRAGE_FIXED_COST
+const FIXED_COST_CZK = Number(process.env.ARBITRAGE_FIXED_COST ?? 400);
+
 export interface MatchResult {
   offer: any;
   demand: any;
@@ -105,7 +108,7 @@ export const findMatches = async (
 
     // Naplnit cache cen podle brandu pro priceTrustScore
     for (const ad of allOffers) {
-      const p = parsePrice(ad.price);
+      const p = ad.price ? parsePrice(ad.price) : null;
       if (p !== null && ad.brand) {
         if (!offerPricesByBrand[ad.brand]) offerPricesByBrand[ad.brand] = [];
         offerPricesByBrand[ad.brand]!.push(p);
@@ -291,7 +294,7 @@ export const findMatches = async (
             arbitrageScore,
             opportunityScore,
             realOpportunityScore,
-            expectedNetProfit: Math.max(0, Math.round(arbitrageScore - 400)),
+            expectedNetProfit: Math.max(0, Math.round(arbitrageScore - FIXED_COST_CZK)),
             locationScore: locScore,
             priceTrustScore: trustScore,
             similarityScore,
@@ -487,7 +490,7 @@ const computeOpportunityScore = (
   demandDate: string,
   offerDate: string
 ): number => {
-  const profitComponent = Math.min(100, (arbitrageScore - 400) / 70);
+  const profitComponent = Math.min(100, (arbitrageScore - FIXED_COST_CZK) / 70);
   const similarityComponent = similarityScore;
   const freshnessComponent = computeFreshnessScore(demandDate, offerDate);
   
@@ -508,8 +511,8 @@ const computeRealOpportunityScore = (
   locationScore: number,
   priceTrustScore: number
 ): number => {
-  const netProfit = Math.max(0, arbitrageScore - 400);
-  const profitComponent = Math.min(100, (netProfit - 400) / 70);
+  const netProfit = Math.max(0, arbitrageScore - FIXED_COST_CZK);
+  const profitComponent = Math.min(100, (netProfit - FIXED_COST_CZK) / 70);
   const marginComponent = Math.min(100, ((demandPrice - offerPrice) / demandPrice) * 100);
   const freshnessComponent = computeFreshnessScore(demandDate, offerDate);
 
@@ -751,14 +754,42 @@ const pscLocationScore = (loc1: string, loc2: string): number => {
 // Utility funkce
 // ========================================
 
-const parsePrice = (priceStr: string): number | null => {
+export const parsePrice = (priceStr: string): number | null => {
   if (!priceStr) return null;
-  const cleaned = priceStr.replace(/[^0-9,-]+/g, '').replace(',', '.');
-  const parsed = parseFloat(cleaned);
+  const firstNumber = priceStr.match(/\d[\d\s.,]*/);
+  if (!firstNumber) return null;
+
+  const raw = firstNumber[0].replace(/[\s\u00a0]/g, '');
+  const lastDot = raw.lastIndexOf('.');
+  const lastComma = raw.lastIndexOf(',');
+  let normalized: string;
+
+  if (lastDot !== -1 && lastComma !== -1) {
+    const decimalSep = Math.max(lastDot, lastComma);
+    const decimalPart = raw.slice(decimalSep + 1);
+    normalized = raw.slice(0, decimalSep).replace(/[.,]/g, '')
+      + '.' + decimalPart;
+  } else {
+    const sep = raw.includes(',') ? ',' : '.';
+    const parts = raw.split(sep);
+    const intPart = parts[0] ?? '0';
+    const rest = parts.slice(1);
+    if (!rest.length) {
+      normalized = intPart;
+    } else if (rest.length === 1 && (rest[0]?.length ?? 0) <= 2) {
+      normalized = `${intPart}.${rest[0] ?? '0'}`;
+    } else {
+      normalized = intPart + rest.join('');
+    }
+  }
+
+  const parsed = parseFloat(normalized);
   return isNaN(parsed) ? null : parsed;
 };
 
-const extractStorage = (text: string): number | null => {
+export const extractStorage = (text: string): number | null => {
+  const storages = extractAllStorages(text);
+  if (storages.size) return Math.max(...storages);
   const match = text.match(/(\d{2,4})\s*gb/i);
   return match?.[1] ? parseInt(match[1], 10) : null;
 };
