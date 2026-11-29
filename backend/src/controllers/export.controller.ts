@@ -69,7 +69,13 @@ const rowsToCsv = (rows: Array<Record<string, any>>): string => {
     }, new Set<string>()),
   );
   const escape = (value: any) => {
-    const text = value === null || value === undefined ? '' : String(value);
+    let text = value === null || value === undefined ? ''
+      : typeof value === 'object' ? JSON.stringify(value)
+      : String(value);
+    const isPlainNumber = /^-?\d+([.,]\d+)?$/.test(text);
+    if (/^[=+@\t\r]/.test(text) || (text.startsWith('-') && !isPlainNumber)) {
+      text = `'${text}`;
+    }
     return `"${text.replace(/"/g, '""')}"`;
   };
   return [headers.join(','), ...rows.map((row) => headers.map((key) => escape(row[key])).join(','))].join('\n');

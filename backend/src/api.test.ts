@@ -140,5 +140,26 @@ describe('API Endpoints', () => {
     expect(res.body.config.apiKey).toBe('••••1234');
     expect(res.body.config.hasApiKey).toBe(true);
   });
+
+  it('CSV export neutralizuje vzorce a objekty', async () => {
+    const res = await request(app).post('/export/csv').send({
+      rows: [
+        { title: '=HYPERLINK("http://x")', price: 1500, meta: { a: 1 }, note: '@SUM(1)' },
+        { title: '-5+cmd', price: -2500 },
+      ],
+    });
+    expect(res.status).toBe(200);
+    const csv = res.body.csv as string;
+    expect(csv).toContain("'=HYPERLINK");
+    expect(csv).toContain("'@SUM(1)");
+    expect(csv).toContain("'-5+cmd");
+    expect(csv).toContain('"-2500"');
+    expect(csv).toContain('"{""a"":1}"');
+  });
+
+  it('POST /alerts/notify bez matches vrací 400', async () => {
+    const res = await request(app).post('/alerts/notify').send({});
+    expect(res.status).toBe(400);
+  });
 });
 });
