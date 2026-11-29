@@ -32,3 +32,10 @@ backend/.env
 *.db
 *.sqlite
 *.sqlite3
+
+# Tajemství a lokální data
+.env.*
+!.env.example
+*.db-journal
+backend/scraped_data/
+.vs/

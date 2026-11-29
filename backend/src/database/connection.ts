@@ -41,6 +41,13 @@ export const getSqliteDb = async (): Promise<Database> => {
 export const getPgPool = (): any => {
   if (postgresPool) return postgresPool;
 
+  const connectionString = process.env.DATABASE_URL?.trim();
+  if (!connectionString) {
+    throw new Error(
+      'DB_CLIENT=postgres vyžaduje proměnnou DATABASE_URL (nastav ji v backend/.env – viz backend/.env.example).',
+    );
+  }
+
   let Pool: any;
   try {
     ({ Pool } = require('pg'));
@@ -48,9 +55,7 @@ export const getPgPool = (): any => {
     throw new Error('PostgreSQL mode requires the "pg" package to be installed.');
   }
 
-  postgresPool = new Pool({
-    connectionString: process.env.DATABASE_URL || 'postgresql://postgres:postgres@localhost:5432/inzerty',
-  });
+  postgresPool = new Pool({ connectionString });
   return postgresPool;
 };
 
