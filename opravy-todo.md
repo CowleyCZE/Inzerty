@@ -96,29 +96,29 @@ Poznámky k ověření (stav analýzy): analýza proběhla v čistém klonu repo
     - Závislosti: žádné
     - Poznámka po dokončení: V `matching.service.test.ts` přidán helper `makeAd(overrides): AdRow` s výchozími hodnotami všech polí; všechny mocky inzerátů ho používají. `npx tsc --noEmit -p backend` 0 chyb, backend testy 44/44 zelené.
 
-11. [] Oddělit typovou kontrolu frontendu a backendu (tsconfig) (P2, typ: vylepšení)
+11. [x] Oddělit typovou kontrolu frontendu a backendu (tsconfig) (P2, typ: vylepšení)
     - Soubor/funkce: `tsconfig.json` (kořen – nemá `include`/`exclude`, zahrnuje `backend/**` a hlásí desítky chyb kvůli chybějícím modulům), `backend/tsconfig.json`
     - Popis problému: `npx tsc --noEmit` v kořeni selže; typová kontrola není použitelná v CI. Backend navíc importuje `../../../types.js` z kořene.
     - Navržené řešení: do kořenového tsconfig přidat `"include": ["*.ts","*.tsx","components","hooks","services","utils"]` a `"exclude": ["backend","node_modules","dist"]`; přidat skripty `typecheck` (root i backend) do package.json.
     - Ověření: `npm run typecheck` projde v obou částech.
     - Závislosti: 9, 10
-    - Poznámka po dokončení:
+    - Poznámka po dokončení: Kořenový `tsconfig.json` má `include` (top-level .ts/.tsx, components, hooks, services, utils) a `exclude` (backend, node_modules, dist); v obou `package.json` je skript `typecheck`. `npm run typecheck` prochází v kořeni i backendu (0 chyb).
 
-12. [] Testy nesmí zapisovat do trackované databáze (P2, typ: chyba kódu)
+12. [x] Testy nesmí zapisovat do trackované databáze (P2, typ: chyba kódu)
     - Soubor/funkce: `backend/src/database/connection.ts:30-33` (pevná cesta `src/inzerty.db`), testy `ads.repository.test.ts`, `matches.repository.test.ts`, `api.test.ts`
     - Popis problému: Po spuštění testů je `git status` špinavý (`backend/src/inzerty.db` modifikován) – testy pracují s vývojovou DB nebo ji mění. Cesta k DB není konfigurovatelná (README uvádí `backend/inzerty.db`, kód používá `backend/src/inzerty.db`).
     - Navržené řešení: číst cestu z `SQLITE_PATH` (výchozí `backend/data/inzerty.db`), v `vitest.config.ts` nastavit `env: { SQLITE_PATH: ':memory:' }` nebo temp soubor; sjednotit dokumentaci.
     - Ověření: po `npm test` je `git status --short` prázdný; existující DB se nezmění (kontrolní součet `sha256sum` před/po).
     - Závislosti: 1
-    - Poznámka po dokončení:
+    - Poznámka po dokončení: `backend/src/database/connection.ts` čte `SQLITE_PATH` (výchozí `backend/data/inzerty.db`, adresář se vytvoří automaticky); `backend/vitest.config.ts` i kořenový `vite.config.ts` nastavují pro testy `SQLITE_PATH: ':memory:'`. Po `npm test` (kořen i backend) je `git status` čistý, žádná DB se nezmění (testy běží v paměti). README sjednoceno (`backend/data/inzerty.db`).
 
-13. [] Opravit nesoulad lockfile backendu a zranitelné závislosti (P2, typ: bezpečnost)
+13. [x] Opravit nesoulad lockfile backendu a zranitelné závislosti (P2, typ: bezpečnost)
     - Soubor/funkce: `backend/package-lock.json`, `backend/package.json`, `package.json`
     - Popis problému: `cd backend && npm ci` selže (`Missing: esbuild@0.27.7 from lock file` – lockfile je nesynchronizovaný). `npm audit` hlásí zranitelnosti (root po instalaci 16: 1 nízká, 5 střední, 10 vysokých; backend: 2 střední + 2 vysoké – [OVĚŘIT] přesné rozdělení prod/dev při opravě). Verze Vitest/Vite/jsdom v package.json jsou velmi nové, ověřit kompatibilitu.
     - Navržené řešení: `cd backend && npm install` a commit lockfile; `npm audit --omit=dev` v obou částech, aktualizovat `@google/genai`, `axios`, `express`, `ws` na opravené verze; `npm audit fix` bez `--force`, breaking změny řešit zvlášť.
     - Ověření: `npm ci` v kořeni i `backend/` projde; `npm audit --omit=dev` nehlásí high/critical; testy zelené.
     - Závislosti: žádné
-    - Poznámka po dokončení:
+    - Poznámka po dokončení: `npm ci` nyní prochází v kořeni i backendu; `npm audit --omit=dev` hlásí 0 zranitelností v obou částech. Backend: upgrade `sqlite3` na ^6.0.1 (odstranilo kritické zranitelnosti tar/node-gyp z instalačního řetězce) a `ws` na ^8.23.1. Kořen: odebrání `@google/genai` (viz bod 16) odstranilo i zranitelné uuid/gaxios. Testy i build zelené.
 
 14. [] Odstranit zkompilované artefakty a duplicitní konstanty z repozitáře (P2, typ: vylepšení)
     - Soubor/funkce: `backend/src/index.js`, `index.js.map`, `index.d.ts`, `index.d.ts.map` (tracked, zastaralé – `index.js` je starý build, který by `node` spustil místo `index.ts`), `constants.ts` vs `constants.tsx`, `incomplete.json` (`{}`), `backend/matches_export.json` a `backend/src/matches_export.json`, `.vs/…/*.db`, `poznamkyInzerty.txt` (v `.gitignore`, přesto tracked)
@@ -136,13 +136,13 @@ Poznámky k ověření (stav analýzy): analýza proběhla v čistém klonu repo
     - Závislosti: 2
     - Poznámka po dokončení:
 
-16. [] Opravit `geminiService.ts` (nedefinovaná proměnná, klíč ve frontendu, nepoužívaný soubor) (P2, typ: bezpečnost)
+16. [x] Opravit `geminiService.ts` (nedefinovaná proměnná, klíč ve frontendu, nepoužívaný soubor) (P2, typ: bezpečnost)
     - Soubor/funkce: `services/geminiService.ts:7-9`, `vite.config.ts` (neobsahuje `define` pro `VITE_API_KEY`)
     - Popis problému: `import.meta.env?.VITE_API_KEY || VITE_API_KEY` – pokud proměnná chybí, vyhodnocení holého identifikátoru `VITE_API_KEY` hodí `ReferenceError`. Každý `VITE_*` klíč je navíc vložen do veřejného bundlu. Soubor nemá žádné importy v kódu (nepoužitý).
     - Navržené řešení: pokud se Gemini nepoužívá → smazat soubor a závislost `@google/genai`; jinak přesunout volání do backendu (klíč v `backend/.env`) a odstranit `declare const VITE_API_KEY`.
     - Ověření: `grep -rn "VITE_API_KEY\|@google/genai" --include=*.ts --include=*.tsx --include=package.json .` je prázdné (nebo jen backend); build projde.
     - Závislosti: žádné
-    - Poznámka po dokončení:
+    - Poznámka po dokončení: `services/geminiService.ts` smazán (neměl žádné importy), `@google/genai` odebráno z `package.json` i lockfile; `VITE_API_KEY` se v repozitáři už nevyskytuje. `npm run build` prochází, root audit 0 zranitelností. (Deletion se technicky dostala do commitu pro bod 13 – souvisí s odebráním závislosti.)
 
 17. [] Perzistovat konfiguraci alertů a Google Sheets a implementovat skutečné odesílání (P2, typ: chybějící funkce)
     - Soubor/funkce: `backend/src/controllers/alerts.controller.ts:7-43` ("Mock implementation", `test` a `notify` nic neodesílají), `backend/src/controllers/export.controller.ts:49-56` (`exportToSheets`, `exportToSheetsWebhook` jen vrací `updatedRows`)
