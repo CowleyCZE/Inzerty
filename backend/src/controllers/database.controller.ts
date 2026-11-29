@@ -8,6 +8,10 @@ import { pushRuntimeLog } from '../utils/logger.js';
 
 export const clear = async (req: Request, res: Response): Promise<void> => {
   try {
+    if (req.body?.confirm !== 'SMAZAT') {
+      res.status(400).json({ message: "Potvrďte smazání tělem požadavku { confirm: 'SMAZAT' }." });
+      return;
+    }
     await clearDatabase();
     pushRuntimeLog('Databáze byla vymazána.', 'success');
     res.json({ message: 'Databáze byla vymazána.' });

@@ -101,7 +101,7 @@ export const getSummary = async (_req: Request, res: Response): Promise<void> =>
 };
 
 export const sendReminder = async (req: Request, res: Response): Promise<void> => {
-  const matchKey = req.params.matchKey;
+  const matchKey = req.params.matchKey!;
   const reminder = await getLatestFollowup(matchKey);
   if (reminder) {
     await updateLatestFollowup(matchKey, { status: 'sent', sentAt: new Date().toISOString() });
@@ -119,7 +119,7 @@ export const sendReminder = async (req: Request, res: Response): Promise<void> =
 };
 
 export const snooze = async (req: Request, res: Response): Promise<void> => {
-  const matchKey = req.params.matchKey;
+  const matchKey = req.params.matchKey!;
   const hours = Math.max(1, Number(req.body?.hours ?? 24));
   const followup = await getLatestFollowup(matchKey);
   if (!followup) {
@@ -135,7 +135,7 @@ export const snooze = async (req: Request, res: Response): Promise<void> => {
 };
 
 export const claim = async (req: Request, res: Response): Promise<void> => {
-  const matchKey = req.params.matchKey;
+  const matchKey = req.params.matchKey!;
   const followup = await getLatestFollowup(matchKey);
   if (!followup) {
     res.status(404).json({ success: false, message: 'Follow-up not found' });
@@ -150,7 +150,7 @@ export const claim = async (req: Request, res: Response): Promise<void> => {
 };
 
 export const complete = async (req: Request, res: Response): Promise<void> => {
-  const matchKey = req.params.matchKey;
+  const matchKey = req.params.matchKey!;
   const followup = await getLatestFollowup(matchKey);
   if (!followup) {
     res.status(404).json({ success: false, message: 'Follow-up not found' });

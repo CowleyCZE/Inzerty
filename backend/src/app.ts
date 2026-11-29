@@ -5,6 +5,7 @@
 import express from 'express';
 import cors from 'cors';
 import router from './routes/index.js';
+import { corsOptions, requireApiKey } from './middleware/auth.js';
 import { queryOne } from './utils/index.js';
 import { wsService } from './websocket.js';
 import { ollamaManager } from './utils/ollama-manager.js';
@@ -12,11 +13,12 @@ import { ollamaManager } from './utils/ollama-manager.js';
 const app = express();
 
 // Middleware
-app.use(cors());
-app.use(express.json({ limit: '50mb' }));
-app.use(express.urlencoded({ limit: '50mb', extended: true }));
+app.use(cors(corsOptions));
+app.use(express.json({ limit: '1mb' }));
+app.use(express.urlencoded({ limit: '1mb', extended: true }));
 
-// API Routes
+// API Routes (chráněné API klíčem, viz backend/src/middleware/auth.ts)
+app.use(requireApiKey);
 app.use(router);
 
 app.get('/health', async (_req, res) => {
@@ -48,6 +50,10 @@ app.get('/ws/stats', (req, res) => {
 });
 
 app.post('/ws/test', (req, res) => {
+    if (process.env.NODE_ENV === 'production') {
+        res.status(404).json({ message: 'Endpoint není v produkci dostupný.' });
+        return;
+    }
     const { userId, type, title, message } = req.body;
     const payload = {
         type: type || 'match_created',

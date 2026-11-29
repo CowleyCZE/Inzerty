@@ -29,7 +29,7 @@ export interface ScrapingProgress {
 export abstract class BaseScraper {
   protected readonly source: AdSource;
   protected readonly baseUrl: string;
-  protected readonly config: ScraperConfig;
+  protected config: ScraperConfig;
   protected axiosInstance: AxiosInstance;
   protected seenUrls: Set<string> = new Set();
   protected progress: ScrapingProgress = {

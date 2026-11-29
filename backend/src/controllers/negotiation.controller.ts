@@ -79,12 +79,12 @@ const extractPrice = (value: string | number | null | undefined): number => {
   if (typeof value === 'number') return value;
   if (!value) return 0;
   const match = String(value).replace(/\s/g, '').match(/(\d+(?:[.,]\d+)?)/);
-  return match ? Number(match[1].replace(',', '.')) : 0;
+  return match ? Number(match[1]!.replace(',', '.')) : 0;
 };
 
 const analyzeMessage = (message: string): {
   contains_counter_offer: boolean;
-  extracted_price?: number;
+  extracted_price: number | undefined;
   sentiment: 'positive' | 'neutral' | 'negative';
   urgency: 'low' | 'medium' | 'high';
 } => {
@@ -260,7 +260,7 @@ export const save = async (req: Request, res: Response): Promise<void> => {
 };
 
 export const history = async (req: Request, res: Response): Promise<void> => {
-  const rows = await getNegotiationHistory(req.params.matchKey);
+  const rows = await getNegotiationHistory(req.params.matchKey!);
   res.json({
     history: rows.map((row) => ({
       ...row,

@@ -4,18 +4,22 @@
 
 import 'dotenv/config';
 import app from './app.js';
-import { initDb } from './database.js';
+import { initDb, closeDbConnections } from './database.js';
 import { wsService } from './websocket.js';
 import { ollamaManager } from './utils/ollama-manager.js';
 import { runtimeLogger } from './utils/logger.js';
 
 const PORT = Number(process.env.PORT) || 3001;
 const WS_PORT = Number(process.env.WS_PORT) || 3002;
+const HOST = process.env.HOST || '127.0.0.1';
 
 // Global Error Handling
+// Po nezachycené výjimce není stav procesu definovaný – ukončíme se (restart zajistí
+// start-stable.sh / systemd / pm2). unhandledRejection jen logujeme.
 process.on('uncaughtException', (err) => {
     console.error('Critical Uncaught Exception:', err);
     runtimeLogger.error(`Kritická chyba systému: ${err.message}`);
+    process.exit(1);
 });
 
 process.on('unhandledRejection', (reason) => {
@@ -37,7 +41,7 @@ const bootstrap = async () => {
         runtimeLogger.info(`WebSocket server připraven na portu ${WS_PORT}`);
 
         // 3. Start Express Server
-        const server = app.listen(PORT, () => {
+        const server = app.listen(PORT, HOST, () => {
             runtimeLogger.success(`🚀 REST API běží na http://localhost:${PORT}`);
             runtimeLogger.success(`📡 WebSockets běží na ws://localhost:${WS_PORT}`);
         });
@@ -54,9 +58,19 @@ const bootstrap = async () => {
         // Graceful Shutdown
         const shutdown = () => {
             runtimeLogger.info('Vypínám server...');
-            server.close(() => {
+            const forceExit = setTimeout(() => {
+                runtimeLogger.error('Vypínání neproběhlo do 10 s – vynucené ukončení.');
+                process.exit(1);
+            }, 10_000);
+            forceExit.unref();
+            server.close(async () => {
                 ollamaManager.dispose();
                 wsService.dispose();
+                try {
+                    await closeDbConnections();
+                } catch (err) {
+                    runtimeLogger.error(`Chyba při zavírání databáze: ${err instanceof Error ? err.message : err}`);
+                }
                 runtimeLogger.info('Server bezpečně ukončen.');
                 process.exit(0);
             });
@@ -72,6 +86,3 @@ const bootstrap = async () => {
 };
 
 bootstrap();
-
-// Keep process alive
-process.stdin.resume();

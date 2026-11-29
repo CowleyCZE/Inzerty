@@ -32,3 +32,12 @@ backend/.env
 *.db
 *.sqlite
 *.sqlite3
+
+# Zkompilované artefakty backendu a lokální výstupy
+backend/src/index.js
+backend/src/index.js.map
+backend/src/index.d.ts
+backend/src/index.d.ts.map
+backend/scraped_data/
+matches_export.json
+incomplete.json

@@ -16,7 +16,7 @@ const parsePrice = (value: any): number => {
   if (typeof value === 'number') return value;
   if (!value) return 0;
   const match = String(value).replace(/\s/g, '').match(/(\d+(?:[.,]\d+)?)/);
-  return match ? Number(match[1].replace(',', '.')) : 0;
+  return match ? Number(match[1]!.replace(',', '.')) : 0;
 };
 
 const safeMatch = (match: any): any => ({
