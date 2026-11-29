@@ -218,13 +218,13 @@ Poznámky k ověření (stav analýzy): analýza proběhla v čistém klonu repo
 
 ### P3 – vylepšení
 
-26. [] Zpřístupnit provizi/náklady v arbitrážním výpočtu jako konfiguraci (P3, typ: chyba logiky)
+26. [x] Zpřístupnit provizi/náklady v arbitrážním výpočtu jako konfiguraci (P3, typ: chyba logiky)
     - Soubor/funkce: `backend/src/services/matching.service.ts:279` (`arbitrageScore - 400`), `:475` (`(arbitrageScore - 400) / 70`), `:496` (`arbitrageScore - 400`)
     - Popis problému: Konstanta 400 Kč (odhad nákladů) je třikrát natvrdo v kódu; uživatel ji nemůže změnit, závisí na ceně zboží (poštovné/provize), a pro levné telefony skóre zkresluje (`Math.max(0, …)` skryje ztrátu).
     - Navržené řešení: `const FIXED_COST_CZK = Number(process.env.ARBITRAGE_FIXED_COST ?? 400)` + do nastavení v DB; použít na všech třech místech; zahrnout do testů.
     - Ověření: unit test pro profit při ceně 400/401/1000 a při změně konstanty.
     - Závislosti: žádné
-    - Poznámka po dokončení:
+    - Poznámka po dokončení: Fixní náklady jsou nyní funkce `getFixedCostCzk()` (`ARBITRAGE_FIXED_COST`, výchozí 400, nečíselná hodnota → fallback 400) použitá na všech čtyřech místech (`expectedNetProfit`, oba `profitComponent`, `netProfit`); `computeOpportunityScore` exportováno pro testy. Nový test `matching.fixed-cost.test.ts` pokrývá ceny 400/500/1000 a změnu konstanty (backend 49/49, tsc 0 chyb). Uložení do DB nastavení zůstává navázáno na bod 17 (tabulka nastavení).
 
 27. [] Zpřesnit `parsePrice` a `extractStorage` (okrajové případy) (P3, typ: chyba logiky)
     - Soubor/funkce: `backend/src/services/matching.service.ts:719-731`

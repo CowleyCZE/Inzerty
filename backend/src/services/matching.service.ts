@@ -291,7 +291,7 @@ export const findMatches = async (
             arbitrageScore,
             opportunityScore,
             realOpportunityScore,
-            expectedNetProfit: Math.max(0, Math.round(arbitrageScore - 400)),
+            expectedNetProfit: Math.max(0, Math.round(arbitrageScore - getFixedCostCzk())),
             locationScore: locScore,
             priceTrustScore: trustScore,
             similarityScore,
@@ -481,13 +481,19 @@ const isEmbeddingOnlyModel = (model: string): boolean => {
 // Scoring funkce
 // ========================================
 
-const computeOpportunityScore = (
+/** Fixní náklady obchodu (poštovné/provize), odečítané od arbitrážního skóre. Lze přenastavit přes ARBITRAGE_FIXED_COST. */
+const getFixedCostCzk = (): number => {
+  const value = Number(process.env.ARBITRAGE_FIXED_COST ?? 400);
+  return Number.isFinite(value) ? value : 400;
+};
+
+export const computeOpportunityScore = (
   arbitrageScore: number,
   similarityScore: number,
   demandDate: string,
   offerDate: string
 ): number => {
-  const profitComponent = Math.min(100, (arbitrageScore - 400) / 70);
+  const profitComponent = Math.min(100, (arbitrageScore - getFixedCostCzk()) / 70);
   const similarityComponent = similarityScore;
   const freshnessComponent = computeFreshnessScore(demandDate, offerDate);
   
@@ -508,8 +514,8 @@ const computeRealOpportunityScore = (
   locationScore: number,
   priceTrustScore: number
 ): number => {
-  const netProfit = Math.max(0, arbitrageScore - 400);
-  const profitComponent = Math.min(100, (netProfit - 400) / 70);
+  const netProfit = Math.max(0, arbitrageScore - getFixedCostCzk());
+  const profitComponent = Math.min(100, (netProfit - getFixedCostCzk()) / 70);
   const marginComponent = Math.min(100, ((demandPrice - offerPrice) / demandPrice) * 100);
   const freshnessComponent = computeFreshnessScore(demandDate, offerDate);
 
