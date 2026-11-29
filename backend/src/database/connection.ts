@@ -5,6 +5,7 @@
  */
 
 import path from 'path';
+import { mkdirSync } from 'fs';
 import { fileURLToPath } from 'url';
 import sqlite3 from 'sqlite3';
 import { open, Database } from 'sqlite';
@@ -26,8 +27,13 @@ let postgresPool: any = null;
 export const getSqliteDb = async (): Promise<Database> => {
   if (sqliteDb) return sqliteDb;
 
+  const sqlitePath = process.env.SQLITE_PATH?.trim() || path.join(__dirname, '..', 'data', 'inzerty.db');
+  if (sqlitePath !== ':memory:') {
+    mkdirSync(path.dirname(sqlitePath), { recursive: true });
+  }
+
   sqliteDb = await open({
-    filename: path.join(__dirname, '..', 'inzerty.db'),
+    filename: sqlitePath,
     driver: sqlite3.Database,
   });
 
