@@ -96,3 +96,38 @@ describe('API Autentizace', () => {
     expect(res.headers['access-control-allow-origin']).toBeUndefined();
   });
 });
+
+describe('Maskování tajemství', () => {
+  beforeAll(async () => {
+    await initDb();
+  });
+
+  afterAll(async () => {
+    await closeDbConnections();
+  });
+
+  it('GET /alerts/config nikdy nevrací celý token', async () => {
+    await request(app).post('/alerts/config').send({ telegramBotToken: '123456:AA-heslo-789012' });
+    const res = await request(app).get('/alerts/config');
+    expect(res.status).toBe(200);
+    expect(res.body.config.telegramBotToken).toBe('••••9012');
+    expect(res.body.config.hasTelegramBotToken).toBe(true);
+    expect(JSON.stringify(res.body)).not.toContain('AA-heslo');
+  });
+
+  it('uložení maskovaného tokenu ponechá původní hodnotu', async () => {
+    await request(app).post('/alerts/config').send({ telegramBotToken: '123456:AA-heslo-789012' });
+    await request(app).post('/alerts/config').send({ telegramBotToken: '••••9012', minProfit: 2500 });
+    const res = await request(app).get('/alerts/config');
+    expect(res.body.config.telegramBotToken).toBe('••••9012');
+    expect(res.body.config.minProfit).toBe(2500);
+  });
+
+  it('GET /export/sheets/config maskuje apiKey a webhookUrl', async () => {
+    await request(app).post('/export/sheets/config').send({ apiKey: 'AIzaSyNekonecnyKlic1234' });
+    const res = await request(app).get('/export/sheets/config');
+    expect(res.status).toBe(200);
+    expect(res.body.config.apiKey).toBe('••••1234');
+    expect(res.body.config.hasApiKey).toBe(true);
+  });
+});

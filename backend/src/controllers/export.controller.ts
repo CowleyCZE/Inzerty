@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express';
 import { queryOne, runQuery } from '../utils/index.js';
+import { maskConfig, mergeConfig } from '../utils/secrets.js';
 
 interface SheetsConfig {
   apiKey: string;
@@ -85,18 +86,31 @@ export const exportCsv = async (req: Request, res: Response): Promise<void> => {
   res.json({ success: true, csv, count: rows.length });
 };
 
+const SHEETS_SECRET_FIELDS = ['apiKey', 'webhookUrl'];
+
 export const getSheetsConfig = async (_req: Request, res: Response): Promise<void> => {
-  res.json({ config: await loadConfig() });
+  res.json({
+    config: maskConfig(await loadConfig() as unknown as Record<string, unknown>, SHEETS_SECRET_FIELDS),
+  });
 };
 
 export const saveSheetsConfig = async (req: Request, res: Response): Promise<void> => {
-  const config: SheetsConfig = {
-    apiKey: String(req.body?.apiKey ?? req.body?.api_key ?? ''),
-    spreadsheetId: String(req.body?.spreadsheetId ?? req.body?.spreadsheet_id ?? ''),
-    sheetName: String(req.body?.sheetName ?? req.body?.sheet_name ?? defaultConfig.sheetName),
-    webhookUrl: String(req.body?.webhookUrl ?? req.body?.webhook_url ?? ''),
-    useWebhook: !!(req.body?.useWebhook ?? req.body?.use_webhook),
-  };
+  const existing = await loadConfig();
+  const merged = mergeConfig(
+    existing as unknown as Record<string, unknown>,
+    req.body,
+    {
+      fields: {
+        apiKey: 'string',
+        spreadsheetId: 'string',
+        sheetName: 'string',
+        webhookUrl: 'string',
+        useWebhook: 'boolean',
+      },
+      secrets: SHEETS_SECRET_FIELDS,
+    },
+  );
+  const config = merged as unknown as SheetsConfig;
 
   if (config.webhookUrl) {
     try {
@@ -112,7 +126,7 @@ export const saveSheetsConfig = async (req: Request, res: Response): Promise<voi
   }
 
   await saveConfig(config);
-  res.json({ success: true, config });
+  res.json({ success: true, config: maskConfig(config as unknown as Record<string, unknown>, SHEETS_SECRET_FIELDS) });
 };
 
 export const exportToSheets = async (req: Request, res: Response): Promise<void> => {
