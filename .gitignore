@@ -39,3 +39,11 @@ backend/.env
 *.db-journal
 backend/scraped_data/
 .vs/
+
+# Zastaralé build artefakty a výstupy příkazů
+backend/src/index.js
+backend/src/index.js.map
+backend/src/index.d.ts
+backend/src/index.d.ts.map
+matches_export.json
+incomplete.json
