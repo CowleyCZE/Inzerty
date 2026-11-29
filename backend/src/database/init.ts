@@ -92,40 +92,58 @@ export const isPgVectorAvailable = (): boolean => {
 };
 
 /**
- * Clear all data from database
+ * Data tables shared by SQLite and PostgreSQL for clearDatabase.
+ * Nastavení, šablony a váhy uživatele se mazat nesmí.
+ */
+const DATA_TABLES = [
+  'ads',
+  'matches',
+  'scrape_checkpoints',
+  'match_meta',
+  'conversations',
+  'deal_states',
+  'followup_schedule',
+  'fraud_flags',
+  'seller_watchlist',
+  'negotiation_history',
+  'deal_analytics',
+  'email_notifications_log',
+  'calendar_events',
+  'meeting_feedback',
+  'ml_models',
+  'negotiation_patterns',
+  'market_trends',
+  'seller_reputation',
+  'fraud_analysis_history',
+];
+
+/**
+ * Clear all data from database (nastavení a šablony zůstávají zachovány)
  */
 export const clearDatabase = async (): Promise<void> => {
   if (usingPostgres()) {
     const pool = getPgPool();
-    await pool.query('TRUNCATE TABLE matches, match_meta, scrape_checkpoints, conversations, ads RESTART IDENTITY CASCADE');
+    await pool.query(`TRUNCATE TABLE ${DATA_TABLES.join(', ')} RESTART IDENTITY CASCADE`);
     return;
   }
 
   const db = await getSqliteDb();
-  
+
   // Disable foreign keys temporarily
   await db.exec('PRAGMA foreign_keys = OFF');
-  
-  // Delete all data
-  await db.exec('DELETE FROM matches');
-  await db.exec('DELETE FROM match_meta');
-  await db.exec('DELETE FROM scrape_checkpoints');
-  await db.exec('DELETE FROM conversations');
-  await db.exec('DELETE FROM deal_states');
-  await db.exec('DELETE FROM followup_schedule');
-  await db.exec('DELETE FROM fraud_flags');
-  await db.exec('DELETE FROM seller_watchlist');
-  await db.exec('DELETE FROM negotiation_history');
-  await db.exec('DELETE FROM deal_analytics');
-  await db.exec('DELETE FROM priority_settings');
-  await db.exec('DELETE FROM alert_settings');
-  await db.exec('DELETE FROM export_settings');
-  await db.exec('DELETE FROM negotiation_settings');
-  await db.exec('DELETE FROM fraud_analysis_history');
-  await db.exec('DELETE FROM email_settings');
-  await db.exec('DELETE FROM email_templates');
-  await db.exec('DELETE FROM message_templates');
-  await db.exec('DELETE FROM ads');
+
+  try {
+    await db.exec('BEGIN TRANSACTION');
+    for (const table of DATA_TABLES) {
+      await db.exec(`DELETE FROM ${table}`);
+    }
+    await db.exec('COMMIT');
+  } catch (error) {
+    await db.exec('ROLLBACK').catch(() => undefined);
+    throw error;
+  } finally {
+    await db.exec('PRAGMA foreign_keys = ON');
+  }
 
   await db.exec(`INSERT OR IGNORE INTO priority_settings (id, enabled, auto_sort_matches, highlight_top_priority, min_priority_score, notification_threshold, sort_order)
     VALUES (1, 0, 1, 1, 50, 80, 'sestupně')`);
@@ -135,10 +153,7 @@ export const clearDatabase = async (): Promise<void> => {
     VALUES (1, '', '', 'Arbitráže', '', 0)`);
   await db.exec(`INSERT OR IGNORE INTO negotiation_settings (id, enabled, min_profit, max_discount_percent, auto_accept_threshold, max_auto_negotiations, require_manual_final)
     VALUES (1, 0, 1000, 30, 5000, 3, 1)`);
-  
-  // Re-enable foreign keys
-  await db.exec('PRAGMA foreign_keys = ON');
-  
+
   // Vacuum to reclaim space
   await db.exec('VACUUM');
 };
