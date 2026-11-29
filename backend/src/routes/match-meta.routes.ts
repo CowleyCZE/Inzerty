@@ -3,10 +3,11 @@
  */
 
 import { Router } from 'express';
-import { save, dailyReport } from '../controllers/match-meta.controller.js';
+import { save, dailyReport, getAll } from '../controllers/match-meta.controller.js';
 
 const router = Router();
 
+router.get('/', getAll);
 router.post('/', save);
 router.get('/reports/daily', dailyReport);
 
