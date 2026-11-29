@@ -754,14 +754,40 @@ const pscLocationScore = (loc1: string, loc2: string): number => {
 // Utility funkce
 // ========================================
 
-const parsePrice = (priceStr: string): number | null => {
+export const parsePrice = (priceStr: string): number | null => {
   if (!priceStr) return null;
-  const cleaned = priceStr.replace(/[^0-9,-]+/g, '').replace(',', '.');
-  const parsed = parseFloat(cleaned);
+  const firstNumber = priceStr.match(/\d[\d\s.,]*/);
+  if (!firstNumber) return null;
+
+  const raw = firstNumber[0].replace(/[\s\u00a0]/g, '');
+  const lastDot = raw.lastIndexOf('.');
+  const lastComma = raw.lastIndexOf(',');
+  let normalized: string;
+
+  if (lastDot !== -1 && lastComma !== -1) {
+    const decimalSep = Math.max(lastDot, lastComma);
+    const decimalPart = raw.slice(decimalSep + 1);
+    normalized = raw.slice(0, decimalSep).replace(/[.,]/g, '')
+      + '.' + decimalPart;
+  } else {
+    const sep = raw.includes(',') ? ',' : '.';
+    const [intPart, ...rest] = raw.split(sep);
+    if (!rest.length) {
+      normalized = intPart;
+    } else if (rest.length === 1 && rest[0].length <= 2) {
+      normalized = `${intPart}.${rest[0]}`;
+    } else {
+      normalized = intPart + rest.join('');
+    }
+  }
+
+  const parsed = parseFloat(normalized);
   return isNaN(parsed) ? null : parsed;
 };
 
-const extractStorage = (text: string): number | null => {
+export const extractStorage = (text: string): number | null => {
+  const storages = extractAllStorages(text);
+  if (storages.size) return Math.max(...storages);
   const match = text.match(/(\d{2,4})\s*gb/i);
   return match?.[1] ? parseInt(match[1], 10) : null;
 };
