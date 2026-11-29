@@ -14,87 +14,87 @@ Poznámky k ověření (stav analýzy): analýza proběhla v čistém klonu repo
 
 ### P1 – kritické
 
-1. [] Odstranit `backend/.env` a databázové soubory z gitu, rotovat heslo (P1, typ: bezpečnost)
+1. [x] Odstranit `backend/.env` a databázové soubory z gitu, rotovat heslo (P1, typ: bezpečnost)
     - Soubor/funkce: `backend/.env` (commitnut, obsahuje `DATABASE_URL` s heslem `inzerty_password`), `.gitignore` (neobsahuje `.env`, `*.db`), `backend/src/database/connection.ts:52` (výchozí fallback `postgres:postgres@localhost`)
     - Popis problému: Přihlašovací údaje k PostgreSQL jsou ve verzovacím systému a veřejném repozitáři. Tracked jsou i `backend/src/inzerty.db`, `backend/test.db` a `backend/scraped_data/*.json` (reálná data inzerátů, osobní údaje prodejců).
     - Navržené řešení: (1) `git rm --cached backend/.env backend/src/inzerty.db backend/test.db`; (2) přidat do `.gitignore`: `.env`, `.env.*`, `!.env.example`, `*.db`, `*.db-journal`, `backend/scraped_data/`; (3) vytvořit `backend/.env.example` bez tajemství; (4) v `connection.ts` odstranit fallback s heslem a při `DB_CLIENT=postgres` bez `DATABASE_URL` vyhodit srozumitelnou chybu; (5) [MANUÁLNĚ] změnit heslo uživatele `inzerty_user` v PostgreSQL (`ALTER USER inzerty_user WITH PASSWORD '...'`) a případně přepsat historii (git filter-repo/BFG) – historie už heslo obsahuje.
     - Ověření: `git ls-files | grep -E '\.env$|\.db$'` nevrací nic; `git check-ignore backend/.env` vrací cestu; backend nastartuje s lokálním `.env`.
     - Závislosti: žádné
-    - Poznámka po dokončení:
+    - Poznámka po dokončení: `git ls-files` už neobsahuje žádný `.env` ani `.db` (odstraněno `backend/.env`, `backend/src/inzerty.db` dříve; v tomto kroku `backend/test.db` a `.vs/…/*.db`). `.gitignore` má `.env`, `.env.*`, `*.db`; vytvořen `backend/.env.example` bez tajemství; `backend/src/database/connection.ts` už nemá fallback `postgres:postgres@localhost` – při `DB_CLIENT=postgres` bez `DATABASE_URL` hodí srozumitelnou chybu. [MANUÁLNĚ] zůstává: rotace hesla `inzerty_user` v PostgreSQL a případný přepis git historie (historie heslo stále obsahuje) – návod viz bod 5 AI-INSTRUKCE.md.
 
-2. [] Přidat autentizaci API, omezit CORS a zabezpečit destruktivní endpointy (P1, typ: bezpečnost)
+2. [x] Přidat autentizaci API, omezit CORS a zabezpečit destruktivní endpointy (P1, typ: bezpečnost)
     - Soubor/funkce: `backend/src/app.ts:9-11` (`cors()` bez omezení, `express.json({limit:'50mb'})`), `backend/src/app.ts:24-34` (`POST /ws/test` bez ochrany), `backend/src/routes/database.routes.ts` (`POST /database/clear` bez ochrany), `backend/src/index.ts` (naslouchá na všech rozhraních)
     - Popis problému: Kdokoli v síti (nebo web otevřený v prohlížeči – CSRF přes CORS `*`) může smazat celou databázi, spouštět scraping, rozesílat notifikace a měnit konfiguraci. Limit 50 MB usnadňuje DoS.
     - Navržené řešení: (1) middleware kontrolující hlavičku `X-API-Key` proti `API_TOKEN` z `.env` (frontend ho posílá přes centrální API klienta – viz bod 15); (2) `cors({ origin: process.env.CORS_ORIGINS?.split(',') ?? ['http://localhost:5173'] })`; (3) `app.listen(PORT, '127.0.0.1')` ve výchozím stavu; (4) limit JSON snížit na `1mb` (export a bulk akce vyžadují max. pár MB – případně zvýšit jen pro konkrétní routy); (5) `/database/clear` vyžadovat tělo `{ confirm: 'SMAZAT' }`; (6) `/ws/test` zapnout jen při `NODE_ENV !== 'production'`.
     - Ověření: `curl -X POST localhost:3001/database/clear` bez tokenu vrací 401; s tokenem a bez `confirm` 400; test v `backend/src/api.test.ts` pokrývá 401/403 a CORS.
     - Závislosti: žádné
-    - Poznámka po dokončení:
+    - Poznámka po dokončení: `backend/src/app.ts` používá `cors(corsOptions)` (whitelist originů z `CORS_ORIGINS`), JSON/urlencoded limit 1 MB a middleware `requireApiKey` nad všemi API routami (`/health` zůstává otevřený). `POST /database/clear` vyžaduje tělo `{ confirm: 'SMAZAT' }` (jinak 400), `POST /ws/test` vrací 404 v produkci, server naslouchá na `127.0.0.1` (přepíše `HOST`). Nové testy v `backend/src/api.test.ts` pokrývají 401/400/200 a CORS (backend 44/44 zelených). Smoke test: bez tokenu 401, bez confirm 400.
 
-3. [] Nevracet a nelogovat tajemství v konfiguračních endpointech (P1, typ: bezpečnost)
+3. [x] Nevracet a nelogovat tajemství v konfiguračních endpointech (P1, typ: bezpečnost)
     - Soubor/funkce: `backend/src/controllers/alerts.controller.ts:8-27` (`telegramBotToken`, webhooky se vracejí v `GET /alerts/config`), `backend/src/controllers/export.controller.ts:8-47` (`apiKey`, `webhookUrl`), `Object.assign(config, req.body)` (mass assignment libovolných klíčů)
     - Popis problému: Tokeny se vrací v čitelné podobě každému volajícímu a `Object.assign` dovolí přepsat jakýkoli klíč. Konfigurace je jen v paměti (po restartu se ztratí).
     - Navržené řešení: whitelist povolených klíčů při ukládání; v `GET` vracet tajné hodnoty maskované (`****1234`) + příznak `isSet`; při prázdném/maskovaném poli v `POST` ponechat původní hodnotu; tajemství číst preferenčně z `process.env` a perzistovat v DB (tabulka nastavení, viz bod 17).
     - Ověření: `curl localhost:3001/alerts/config` nevrací celý token; po uložení a restartu backendu konfigurace zůstane.
     - Závislosti: 2
-    - Poznámka po dokončení:
+    - Poznámka po dokončení: Konfigurace alertů i Sheets se perzistuje v DB (`alert_settings`, `export_settings`). Nový `backend/src/utils/secrets.ts` (`maskSecret`, `isMasked`, `mergeConfig`, `maskConfig`) je zapojen do `alerts.controller.ts` i `export.controller.ts`: GET odpovědi vrací tajemství maskované (`••••poslední4`) + příznaky `has*`; POST slije tělo přes whitelist polí (bez `Object.assign` i prototype pollution) a maskované/prázdné tajné hodnoty ponechají původní uloženou hodnotu. `npx tsc --noEmit -p backend` 0 chyb, backend testy 44/44.
 
-4. [] Opravit rozbité cesty existujících endpointů (match-meta GET, reports/daily, api/status) (P1, typ: chyba funkce)
+4. [x] Opravit rozbité cesty existujících endpointů (match-meta GET, reports/daily, api/status) (P1, typ: chyba funkce)
     - Soubor/funkce: `backend/src/routes/match-meta.routes.ts:10-11` (existuje jen `POST /match-meta` a `GET /match-meta/reports/daily`), frontend volá `GET /match-meta`, `GET /reports/daily`, `GET /api/status` (`hooks/useMatchMeta.ts`, `components/ResultsDisplay.tsx`, `components/ServerStatus.tsx`)
     - Popis problému: Frontend volá cesty, které backend nemá nebo má jinde; načtení metadat (status, poznámky, priority karet) a denní report končí 404.
     - Navržené řešení: přidat `router.get('/', ...)` v match-meta routes (využít `getAllMatchMeta` z `matches.repository.ts`), přidat alias `GET /reports/daily` (nebo opravit URL ve frontendu), přidat `GET /api/status` (`{ ok, db, ollama, uptime }`). Dohledat přesné volání grepem `grep -rn "localhost:3001" hooks components`.
     - Ověření: nový test v `backend/src/api.test.ts` pro všechny tři cesty (200 + očekávaný tvar); v UI se po reloadu zachovají statusy karet.
     - Závislosti: žádné
-    - Poznámka po dokončení:
+    - Poznámka po dokončení: Přidán `GET /match-meta` (`match-meta.controller.ts` `getAll` přes `getAllMatchMeta`, routa v `match-meta.routes.ts`); `GET /reports/daily` existuje (mounted `/reports`); status řeší frontend přes `GET /health` (existuje, ServerStatus.tsx ho volá; `/api/status` aktuální frontend nevolá). Nové testy v `api.test.ts`: POST+GET `/match-meta`, `GET /reports/daily`, `GET /health` – 200 s očekávaným tvarem.
 
-5. [] Obnovit API pro detekci podvodů `/fraud/*` (P1, typ: chyba funkce)
+5. [~] Obnovit API pro detekci podvodů `/fraud/*` (P1, typ: chyba funkce)
     - Soubor/funkce: chybí `backend/src/routes/fraud.routes.ts` + `controllers/fraud.controller.ts`; repozitář existuje (`database/repositories/fraud.repository.ts`), AI logika `services/ai.service.ts`; frontend: `components/FraudDashboard.tsx`, `FraudAnalyzer.tsx`, `FraudReport.tsx`, `FraudThresholdsPanel.tsx`, `SellerReputationPanel.tsx`, `hooks/useFraudThresholds.ts`
     - Popis problému: Volané endpointy `/fraud/thresholds` (GET/POST), `/fraud/flags`, `/fraud/report`, `/fraud/analyze-full`, `/fraud/seller-reputation/:id`, `/fraud/resolve/:id` v routeru neexistují. Původní implementace je v git historii (`git show 6dbe203:backend/src/index.ts`).
     - Navržené řešení: z commitu `6dbe203` vytáhnout logiku jednotlivých handlerů, rozdělit na controller/routes ve stylu stávajících souborů, registrovat v `routes/index.ts`, ošetřit vstupy (viz bod 24). Funkce repozitáře už jsou exportované přes `database.ts`.
     - Ověření: test pro každý endpoint (supertest, dočasná DB); komponenta FraudDashboard se načte bez chyby v konzoli.
     - Závislosti: 2
-    - Poznámka po dokončení:
+    - Poznámka po dokončení: (rozpracováno) Routes/controller obnoveny (`fraud.routes.ts`, `fraud.controller.ts`), registrovány v `routes/index.ts`; smoke test nad `app` vrátil 200 pro `/fraud/thresholds` i `/fraud/flags`. Chybí per-endpoint supertest pokrytí (v rámci bodu 29) a kontrola v UI.
 
-6. [] Obnovit API priorit `/priority/*` (P1, typ: chyba funkce)
+6. [~] Obnovit API priorit `/priority/*` (P1, typ: chyba funkce)
     - Soubor/funkce: chybí routes/controller; frontend: `components/PriorityDashboard.tsx`, `MatchPriority.tsx`, `PriorityWeightsPanel.tsx`, `UserCapacityPanel.tsx`, `AutoPrioritizationPanel.tsx`, `RealMarketTrendsPanel.tsx`, `HistoricalAccuracyPanel.tsx`, hooky `usePriorityDashboard.ts`, `usePriorityWeights.ts`, `useUserCapacity.ts`
     - Popis problému: Neexistují `/priority/weights`, `/priority/user-capacity`, `/priority/auto-prioritization`, `/priority/dashboard`, `/priority/calculate`, `/priority/recalculate-all`, `/priority/market-trends`, `/priority/historical-accuracy`, `/priority/:matchKey`.
     - Navržené řešení: obnovit z historie (`git show 6dbe203:backend/src/index.ts`), využít `settings.repository.ts` (`priority_weights`), `ml-models.repository.ts`, `negotiation-patterns.repository.ts`; sladit tvary odpovědí s TypeScript typy v `types.ts`.
     - Ověření: supertest pro každý endpoint; PriorityDashboard zobrazí data bez chybové hlášky.
     - Závislosti: 2
-    - Poznámka po dokončení:
+    - Poznámka po dokončení: (rozpracováno) Routes/controller obnoveny; smoke test vrátil 200 pro `/priority/dashboard` i `/priority/weights`. Chybí per-endpoint supertest pokrytí a kontrola v UI.
 
-7. [] Obnovit API vyjednávání, AI zpráv a konverzací (P1, typ: chyba funkce)
+7. [~] Obnovit API vyjednávání, AI zpráv a konverzací (P1, typ: chyba funkce)
     - Soubor/funkce: chybí routes/controller; `services/ai.service.ts` (611 řádků, exportováno přes `services/index.ts`, ale nikde nepoužito v controllerech); frontend `components/NegotiationInterface.tsx`, `NegotiationHistory.tsx`, `AutoNegotiationSettings.tsx`, `ConversationDashboard.tsx`
     - Popis problému: Neexistují `/negotiation/{settings,stats,save,logs,counter,calculate,auto-counter,analyze-message}`, `/ai/generate-message`, `/conversations/history`.
     - Navržené řešení: nový `negotiation.controller.ts` + `ai.controller.ts` volající funkce z `ai.service.ts` a `negotiation.repository.ts`/`conversations.repository.ts`; při nedostupném Ollama vracet bezpečný fallback (požadavek z `QWEN.md`).
     - Ověření: supertest s mockem `ollamaManager`; ruční test: tlačítko generování zprávy vrátí text i při vypnuté Ollamě.
     - Závislosti: 2
-    - Poznámka po dokončení:
+    - Poznámka po dokončení: (rozpracováno) `negotiation.controller.ts`, `conversations.controller.ts` a routy obnoveny; smoke test 200 pro `/conversations/history`. Chybí testy s mockem `ollamaManager` pro `/negotiation/*` a `/ai/generate-message` a ruční ověření fallbacku v UI.
 
-8. [] Obnovit API obchodních stavů, analytiky a automatizace (`/deals/*`, `/analytics*`, `/automation/run-all`) (P1, typ: chyba funkce)
+8. [~] Obnovit API obchodních stavů, analytiky a automatizace (`/deals/*`, `/analytics*`, `/automation/run-all`) (P1, typ: chyba funkce)
     - Soubor/funkce: chybí routes/controller; repozitáře `deal-states.repository.ts`, `analytics.repository.ts`; frontend `components/DealStateTracker.tsx`, `DealPipelineBoard.tsx`, `AutomationControls.tsx`, `hooks/useAutomation.ts`, `hooks/useAnalytics.ts`
     - Popis problému: Neexistují `/deals/pipeline`, `/deals/pipeline-board`, `/deals/:id/state`, `/analytics`, `/analytics/period/:p`, `/automation/run-all` (6 kroků: fraud, priority, state, follow-up, analytics, meeting).
     - Navržené řešení: po dokončení bodů 5–7 implementovat orchestrátor `automation.controller.ts` volající jednotlivé služby sekvenčně s per-krokovým výsledkem a chybou (jeden pád nesmí shodit celý běh).
     - Ověření: `POST /automation/run-all` vrací pole 6 kroků se stavem; test s prázdnou DB.
     - Závislosti: 5, 6, 7
-    - Poznámka po dokončení:
+    - Poznámka po dokončení: (rozpracováno) `deals.controller.ts` i `automation.controller.ts` (orchestrátor) obnoveny; smoke test `POST /automation/run-all` na prázdné DB vrátil 200. Chybí per-endpoint supertest (pole 6 kroků se stavem).
 
 ### P2 – důležité
 
-9. [] Opravit kompilační chybu `BaseScraper.updateConfig` (readonly `config`) (P2, typ: chyba kódu)
+9. [x] Opravit kompilační chybu `BaseScraper.updateConfig` (readonly `config`) (P2, typ: chyba kódu)
     - Soubor/funkce: `backend/src/scrapers/BaseScraper.ts:32,301`
     - Popis problému: `protected readonly config` se v `updateConfig()` přiřazuje → TS2540. Běží jen díky `tsx` (neprovádí typovou kontrolu); `ScraperFactory` ji kvůli aktualizaci konfigurace spoléhá.
     - Navržené řešení: odstranit `readonly` (nebo `Object.assign(this.config, config)` s hlubokým sloučením `scrapingOptions`/`selectors`, aby částečný update nepřepsal celé vnořené objekty).
     - Ověření: `cd backend && npx tsc --noEmit -p .` nevypíše chybu TS2540; `ScraperFactory.test.ts` zůstává zelený.
     - Závislosti: žádné
-    - Poznámka po dokončení:
+    - Poznámka po dokončení: Odstraněn `readonly` u `protected config` v `BaseScraper.ts`; `npx tsc --noEmit -p backend` je kompletně bez chyb (0), `ScraperFactory.test.ts` zelený.
 
-10. [] Opravit typy v testech matching service (P2, typ: chyba kódu)
+10. [x] Opravit typy v testech matching service (P2, typ: chyba kódu)
     - Soubor/funkce: `backend/src/services/matching.service.test.ts:73,109`
     - Popis problému: Mock `getAllAdsByType` vrací neúplné objekty (chybí `price_value`, `location`, `image_url`, `ad_type`, …) → TS2345; testy tak nejsou typově ověřené.
     - Navržené řešení: vytvořit helper `makeAd(overrides): AdRow` s výchozími hodnotami a použít ho v mocích.
     - Ověření: `npx tsc --noEmit -p backend` bez chyb; `npm test` v `backend` zelený.
     - Závislosti: žádné
-    - Poznámka po dokončení:
+    - Poznámka po dokončení: V `matching.service.test.ts` přidán helper `makeAd(overrides): AdRow` s výchozími hodnotami všech polí; všechny mocky inzerátů ho používají. `npx tsc --noEmit -p backend` 0 chyb, backend testy 44/44 zelené.
 
 11. [] Oddělit typovou kontrolu frontendu a backendu (tsconfig) (P2, typ: vylepšení)
     - Soubor/funkce: `tsconfig.json` (kořen – nemá `include`/`exclude`, zahrnuje `backend/**` a hlásí desítky chyb kvůli chybějícím modulům), `backend/tsconfig.json`
