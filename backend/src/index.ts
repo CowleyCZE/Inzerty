@@ -11,6 +11,7 @@ import { runtimeLogger } from './utils/logger.js';
 
 const PORT = Number(process.env.PORT) || 3001;
 const WS_PORT = Number(process.env.WS_PORT) || 3002;
+const HOST = process.env.HOST || '127.0.0.1';
 
 // Global Error Handling
 process.on('uncaughtException', (err) => {
@@ -37,7 +38,7 @@ const bootstrap = async () => {
         runtimeLogger.info(`WebSocket server připraven na portu ${WS_PORT}`);
 
         // 3. Start Express Server
-        const server = app.listen(PORT, () => {
+        const server = app.listen(PORT, HOST, () => {
             runtimeLogger.success(`🚀 REST API běží na http://localhost:${PORT}`);
             runtimeLogger.success(`📡 WebSockets běží na ws://localhost:${WS_PORT}`);
         });
