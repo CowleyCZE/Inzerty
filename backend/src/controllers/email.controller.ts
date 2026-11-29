@@ -28,7 +28,7 @@ export const saveSettingsRoute = async (req: Request, res: Response): Promise<vo
     smtpHost: req.body?.smtp_host ?? req.body?.smtpHost,
     smtpPort: Number(req.body?.smtp_port ?? req.body?.smtpPort ?? 587),
     smtpUser: req.body?.smtp_user ?? req.body?.smtpUser,
-    smtpPass: isMasked(providedPass) || !providedPass ? existing?.smtpPass : providedPass,
+    smtpPass: isMasked(providedPass) || !providedPass ? existing?.smtp_pass : providedPass,
     smtpSecure: !!(req.body?.smtp_secure ?? req.body?.smtpSecure),
     fromEmail: req.body?.from_email ?? req.body?.fromEmail,
     fromName: req.body?.from_name ?? req.body?.fromName,

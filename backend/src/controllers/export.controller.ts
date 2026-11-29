@@ -63,7 +63,7 @@ const saveConfig = async (config: SheetsConfig): Promise<void> => {
 const rowsToCsv = (rows: Array<Record<string, any>>): string => {
   if (!rows.length) return '';
   const headers = Array.from(
-    rows.reduce((set, row) => {
+    rows.reduce((set: Set<string>, row) => {
       Object.keys(row || {}).forEach((key) => set.add(key));
       return set;
     }, new Set<string>()),

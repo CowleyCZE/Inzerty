@@ -5,6 +5,7 @@
   "main": "index.js",
   "scripts": {
     "test": "vitest run --pool=forks --no-file-parallelism",
+    "typecheck": "tsc --noEmit",
     "test:watch": "vitest --pool=forks --no-file-parallelism",
     "test:coverage": "vitest run --coverage --pool=forks --no-file-parallelism",
     "dev": "tsx watch src/index.ts",

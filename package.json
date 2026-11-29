@@ -8,6 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
+    "typecheck": "tsc --noEmit",
     "test:coverage": "vitest run --coverage",
     "scan:incomplete": "node .github/skills/find-incomplete-functions/scan-incomplete.js .",
     "scan:incomplete:json": "node .github/skills/find-incomplete-functions/scan-incomplete.js . --json",

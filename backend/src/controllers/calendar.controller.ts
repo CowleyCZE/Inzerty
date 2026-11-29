@@ -33,7 +33,7 @@ export const createEvent = async (req: Request, res: Response): Promise<void> =>
 };
 
 export const getEvent = async (req: Request, res: Response): Promise<void> => {
-  const event = await getCalendarEvent(req.params.matchKey);
+  const event = await getCalendarEvent(String(req.params.matchKey ?? ''));
   res.json({ event });
 };
 
@@ -48,7 +48,7 @@ export const upcoming = async (req: Request, res: Response): Promise<void> => {
 };
 
 export const exportEvent = async (req: Request, res: Response): Promise<void> => {
-  const event = await getCalendarEvent(req.params.matchKey);
+  const event = await getCalendarEvent(String(req.params.matchKey ?? ''));
   if (!event) {
     res.status(404).json({ message: 'Event not found' });
     return;
@@ -57,10 +57,10 @@ export const exportEvent = async (req: Request, res: Response): Promise<void> =>
     matchKey: event.match_key,
     eventType: event.event_type as any,
     title: event.title,
-    description: event.description || undefined,
-    location: event.location || undefined,
+    ...(event.description ? { description: event.description } : {}),
+    ...(event.location ? { location: event.location } : {}),
     startAt: event.start_at,
-    endAt: event.end_at || undefined,
+    ...(event.end_at ? { endAt: event.end_at } : {}),
     reminderMinutes: event.reminder_minutes || 30,
     status: event.status as any,
     icalData: event.ical_data || '',
@@ -69,7 +69,7 @@ export const exportEvent = async (req: Request, res: Response): Promise<void> =>
 };
 
 export const status = async (req: Request, res: Response): Promise<void> => {
-  await updateCalendarEventStatus(req.params.matchKey, req.body?.status || 'scheduled');
+  await updateCalendarEventStatus(String(req.params.matchKey ?? ''), req.body?.status || 'scheduled');
   res.json({ success: true });
 };
 
