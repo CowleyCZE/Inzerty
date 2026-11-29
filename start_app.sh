@@ -1,11 +1,12 @@
 #!/data/data/com.termux/files/usr/bin/bash
-PROJECT_DIR="/data/data/com.termux/files/home/projects/Inzerty"
-cd "$PROJECT_DIR"
+# Termux spuštění backendu + frontendu
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$ROOT"
 
 # Start backend
 echo "Starting backend..."
 (
-    cd backend
+    cd "$ROOT/backend"
     node ./node_modules/.bin/tsx watch src/index.ts
 ) &
 BACKEND_PID=$!

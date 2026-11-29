@@ -771,11 +771,13 @@ export const parsePrice = (priceStr: string): number | null => {
       + '.' + decimalPart;
   } else {
     const sep = raw.includes(',') ? ',' : '.';
-    const [intPart, ...rest] = raw.split(sep);
+    const parts = raw.split(sep);
+    const intPart = parts[0] ?? '0';
+    const rest = parts.slice(1);
     if (!rest.length) {
       normalized = intPart;
-    } else if (rest.length === 1 && rest[0].length <= 2) {
-      normalized = `${intPart}.${rest[0]}`;
+    } else if (rest.length === 1 && (rest[0]?.length ?? 0) <= 2) {
+      normalized = `${intPart}.${rest[0] ?? '0'}`;
     } else {
       normalized = intPart + rest.join('');
     }

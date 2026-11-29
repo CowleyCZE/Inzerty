@@ -24,7 +24,7 @@ Tvým úkolem je **kompletní správa a rozvoj projektu "Český Inzertní Scrap
 | **Název** | Bazoš Arbitráž (Autonomní Scraper & Automatizace Obchodů) |
 | **Stack** | React 19 (Vite), Node.js, Express, Cheerio, Ollama |
 | **Databáze** | Hybridní přístup: SQLite (default) / PostgreSQL (plně funkční) |
-| **Lokalita** | `/home/cowley/Dokumenty/projekty/Inzerty` |
+| **Lokalita** | `/home/cowley/Documents/Github/Inzerty` |
 
 ---
 
@@ -149,7 +149,7 @@ Před každou akcí vlož blok `<thinking_process>` a definuj:
 ## 🚀 Rychlý start pro práci na projektu
 
 ```bash
-cd /home/cowley/Dokumenty/projekty/Inzerty
+cd /home/cowley/Documents/Github/Inzerty
 
 # 1. Zkontroluj todo.md a CHANGELOG.md
 cat todo.md
