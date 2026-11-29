@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, beforeEach, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterAll, afterEach } from 'vitest';
 import request from 'supertest';
 import app from './app.js';
 import { initDb, clearDatabase } from './database/init.js';
@@ -50,5 +50,49 @@ describe('API Endpoints', () => {
       });
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
+  });
+
+  it('POST /database/clear bez potvrzení vrátí 400', async () => {
+    const res = await request(app).post('/database/clear').send({});
+    expect(res.status).toBe(400);
+    expect(res.body.success).toBe(false);
+  });
+});
+
+describe('API Autentizace', () => {
+  const saved = { key: process.env.API_KEY, env: process.env.NODE_ENV };
+  afterEach(() => {
+    if (saved.key === undefined) delete process.env.API_KEY;
+    else process.env.API_KEY = saved.key;
+    if (saved.env === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = saved.env;
+  });
+
+  it('GET /health je veřejný i s API_KEY', async () => {
+    process.env.API_KEY = 'test-klic';
+    const res = await request(app).get('/health');
+    expect(res.status).toBe(200);
+  });
+
+  it('POST /database/clear bez hlavičky x-api-key vrátí 401', async () => {
+    process.env.API_KEY = 'test-klic';
+    const res = await request(app)
+      .post('/database/clear')
+      .send({ confirm: 'SMAZAT' });
+    expect(res.status).toBe(401);
+  });
+
+  it('POST /database/clear se správným klíčem a potvrzením projde', async () => {
+    process.env.API_KEY = 'test-klic';
+    const res = await request(app)
+      .post('/database/clear')
+      .set('x-api-key', 'test-klic')
+      .send({ confirm: 'SMAZAT' });
+    expect(res.status).toBe(200);
+  });
+
+  it('cizí CORS origin nedostane allow-origin hlavičku', async () => {
+    const res = await request(app).get('/health').set('Origin', 'https://evil.example');
+    expect(res.headers['access-control-allow-origin']).toBeUndefined();
   });
 });
