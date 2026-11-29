@@ -19,7 +19,7 @@
     "audit:incomplete": "npm run scan:incomplete && echo '' && node .github/skills/find-incomplete-functions/scan-incomplete.js . --json > /tmp/incomplete.json && node .github/skills/find-incomplete-functions/generate-implementation.js /tmp/incomplete.json"
   },
   "dependencies": {
-    "@google/genai": "^1.4.0",
+    "@google/genai": "^3.6.1",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },
