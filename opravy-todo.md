@@ -120,13 +120,13 @@ Poznámky k ověření (stav analýzy): analýza proběhla v čistém klonu repo
     - Závislosti: žádné
     - Poznámka po dokončení: `npm ci` nyní prochází v kořeni i backendu; `npm audit --omit=dev` hlásí 0 zranitelností v obou částech. Backend: upgrade `sqlite3` na ^6.0.1 (odstranilo kritické zranitelnosti tar/node-gyp z instalačního řetězce) a `ws` na ^8.23.1. Kořen: odebrání `@google/genai` (viz bod 16) odstranilo i zranitelné uuid/gaxios. Testy i build zelené.
 
-14. [] Odstranit zkompilované artefakty a duplicitní konstanty z repozitáře (P2, typ: vylepšení)
+14. [x] Odstranit zkompilované artefakty a duplicitní konstanty z repozitáře (P2, typ: vylepšení)
     - Soubor/funkce: `backend/src/index.js`, `index.js.map`, `index.d.ts`, `index.d.ts.map` (tracked, zastaralé – `index.js` je starý build, který by `node` spustil místo `index.ts`), `constants.ts` vs `constants.tsx`, `incomplete.json` (`{}`), `backend/matches_export.json` a `backend/src/matches_export.json`, `.vs/…/*.db`, `poznamkyInzerty.txt` (v `.gitignore`, přesto tracked)
     - Popis problému: Mrtvé a zavádějící soubory; `backend/package.json` má `"main": "index.js"`, což ukazuje na zastaralý build.
     - Navržené řešení: `git rm --cached` + `.gitignore`; sjednotit `constants.ts`/`constants.tsx` (zjistit, který import se skutečně používá, např. `geminiService.ts` importuje `../constants.ts`); opravit `main` v backend/package.json.
     - Ověření: `npm run build` a `npm test` v obou částech zelené; `git ls-files | grep -E '\.(js|map)$' | grep backend` je prázdné.
     - Závislosti: 1
-    - Poznámka po dokončení:
+    - Poznámka po dokončení: Z gitu odstraněny `backend/src/index.js` + mapy + `.d.ts`, `backend/matches_export.json`, `backend/src/matches_export.json`, `poznamkyInzerty.txt`, `incomplete.json`; `.gitignore` doplněn (`backend/scraped_data/`, `matches_export.json`, `incomplete.json`, build artefakty). `constants.ts` zůstává – `constants.tsx` ho re-exportuje a komponenty importují `../constants.tsx` (3×), nejsou duplicity. `backend/package.json` `main` opraveno na `src/index.ts`. Build i testy zelené.
 
 15. [] Zavést centrální API klient a konfigurovatelnou adresu backendu (P2, typ: vylepšení)
     - Soubor/funkce: 76 výskytů `http://localhost:3001` v `components/`, `hooks/`, `services/`, `App.tsx`; `components/useWebSocket.ts:20` (`process.env.REACT_APP_WS_URL`)
@@ -176,13 +176,13 @@ Poznámky k ověření (stav analýzy): analýza proběhla v čistém klonu repo
     - Závislosti: 9
     - Poznámka po dokončení:
 
-21. [] Validace vstupů a ochrana CSV exportu proti vložení vzorců (P2, typ: bezpečnost)
+21. [x] Validace vstupů a ochrana CSV exportu proti vložení vzorců (P2, typ: bezpečnost)
     - Soubor/funkce: `backend/src/controllers/export.controller.ts:19-34`, `alerts.controller.ts:35-38` (`matches.filter` při chybějícím `matches`), `matches.controller.ts` (`bulkUpdate`, `markSeen`), `settings.controller.ts`
     - Popis problému: `exportCsv` nevaliduje `rows`, hodnoty začínající `=`, `+`, `-`, `@` se zapíšou beze změny (CSV/formula injection ze scrapovaných titulků do Excelu/Sheets); neřetězcové hodnoty (objekty, `null`) se zapíší nesprávně; chybí validace čísel/enumů u match-meta.
     - Navržené řešení: sdílená validace (např. `zod`) pro všechna těla požadavků; v CSV prefixovat nebezpečné hodnoty apostrofem a escapovat nové řádky; vracet 400 s popisem chyby.
     - Ověření: test: titulek `=HYPERLINK("http://x")` je v CSV `'=HYPERLINK(...)`; `POST /alerts/notify` bez `matches` vrací 400.
     - Závislosti: žádné
-    - Poznámka po dokončení:
+    - Poznámka po dokončení: `rowsToCsv` v `export.controller.ts`: hodnoty začínající `=`, `+`, `-`, `@`, tabulátorem se prefixují apostrofem, nové řádky se nahrazují mezerou, objekty se serializují přes JSON. `POST /alerts/notify` bez pole `matches` (nebo s nečíselnými thresholdy) vrací 400; `POST /match-meta` validuje `matchKey`, `status` a `priority` (enumy, jinak 400). Nové testy v `api.test.ts` (backend 47/47).
 
 22. [] Opravit provozní skripty s pevnou cestou a agresivním `pkill` (P2, typ: chyba kódu)
     - Soubor/funkce: `start-vse.sh`, `backend/run-backend.sh`, `backend/start-stable.sh`, `run-frontend.sh`, `stop.sh`, `start_app.sh`
@@ -208,13 +208,13 @@ Poznámky k ověření (stav analýzy): analýza proběhla v čistém klonu repo
     - Závislosti: 3
     - Poznámka po dokončení:
 
-25. [] Přidat odolné chování místo pokračování po `uncaughtException` (P2, typ: chyba kódu)
+25. [x] Přidat odolné chování místo pokračování po `uncaughtException` (P2, typ: chyba kódu)
     - Soubor/funkce: `backend/src/index.ts:15-23,75-76` (`process.on('uncaughtException')` jen loguje, `process.stdin.resume()` drží proces naživu)
     - Popis problému: Po neošetřené výjimce proces pokračuje v nedefinovaném stavu (Node to nedoporučuje); `process.stdin.resume()` je hack, který navíc brání spuštění bez TTY pod některými správci procesů; shutdown handler nezavírá DB (`closeDbConnections` existuje) ani nemá timeout.
     - Navržené řešení: u `uncaughtException` zalogovat a ukončit se s kódem 1 (restart zajistí `start-stable.sh`/systemd/pm2), odstranit `stdin.resume()`, v `shutdown` volat `closeDbConnections()` a nastavit vynucený exit po 10 s; pro `unhandledRejection` ponechat log.
     - Ověření: ruční `kill -TERM <pid>` ukončí proces do 10 s a zapíše "Server bezpečně ukončen"; `tsx src/index.ts < /dev/null` zůstane běžet.
     - Závislosti: žádné
-    - Poznámka po dokončení:
+    - Poznámka po dokončení: `uncaughtException` po zalogování ukončí proces kódem 1; odstraněn `process.stdin.resume()`; `shutdown` volá `closeDbConnections()` a po 10 s vynucené ukončení. Ověřeno za běhu: `kill -TERM` → „Vypínám server…“ a „Server bezpečně ukončen.“ do 3 s, proces skončil.
 
 ### P3 – vylepšení
 
