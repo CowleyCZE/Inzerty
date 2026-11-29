@@ -66,6 +66,41 @@ describe('Matching Service', () => {
     expect(result.summary.totalMatches).toBe(0);
   });
 
+  it('odečítá fixní náklady (výchozí 400 Kč) od arbitrážního zisku', async () => {
+    vi.mocked((await import('../utils/index.js')).ollamaManager.checkStatus).mockResolvedValue(true);
+
+    const mockOffer = makeAd({
+      id: 'o1',
+      brand: 'Apple',
+      url: 'url1',
+      price: '10000',
+      title: 'iPhone 13 Pro 128GB',
+      description: 'Super stav',
+      model_ai: 'iPhone 13 Pro 128GB',
+    });
+    const mockDemand = makeAd({
+      id: 'd1',
+      brand: 'Apple',
+      url: 'url2',
+      price: '15000',
+      title: 'Koupím iPhone 13 Pro 128GB',
+      description: 'Rychlé jednání',
+      ad_type: 'poptavka',
+      model_ai: 'iPhone 13 Pro 128GB',
+    });
+    vi.mocked(database.getAllAdsByType).mockImplementation(async (type) => {
+      if (type === 'nabidka') return [mockOffer];
+      if (type === 'poptavka') return [mockDemand];
+      return [];
+    });
+
+    const result = await findMatches({ comparisonMethod: 'ollama' });
+
+    expect(result.data.length).toBe(1);
+    expect(result.data[0]?.arbitrageScore).toBe(5000);
+    expect(result.data[0]?.expectedNetProfit).toBe(4600); // 5000 - 400
+  });
+
   it('matches ad perfectly when demand and offer match', async () => {
     // Override the mock for this specific test
     vi.mocked((await import('../utils/index.js')).ollamaManager.checkStatus).mockResolvedValue(true);
