@@ -15,26 +15,29 @@ export const getSettings = async (_req: Request, res: Response): Promise<void> =
   res.json({ settings: maskSettings(await getEmailSettings()) });
 };
 
-export const saveSettingsRoute = async (req: Request, res: Response): Promise<void> => {
+export const applyEmailSettings = async (body: any): Promise<{ settings: any } | { error: string }> => {
   const existing: any = await getEmailSettings();
-  const incomingPass = req.body?.smtp_pass ?? req.body?.smtpPass;
+  const incomingPass = body?.smtp_pass ?? body?.smtpPass;
   const smtpPass = incomingPass === undefined || isMasked(incomingPass) ? (existing?.smtp_pass ?? undefined) : incomingPass;
-  const port = Number(req.body?.smtp_port ?? req.body?.smtpPort ?? existing?.smtp_port ?? 587);
-  if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    res.status(400).json({ success: false, message: 'Neplatný SMTP port.' });
-    return;
-  }
+  const port = Number(body?.smtp_port ?? body?.smtpPort ?? existing?.smtp_port ?? 587);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) return { error: 'Neplatný SMTP port.' };
   await saveEmailSettings({
-    smtpHost: req.body?.smtp_host ?? req.body?.smtpHost,
+    smtpHost: body?.smtp_host ?? body?.smtpHost ?? existing?.smtp_host,
     smtpPort: port,
-    smtpUser: req.body?.smtp_user ?? req.body?.smtpUser,
+    smtpUser: body?.smtp_user ?? body?.smtpUser ?? existing?.smtp_user,
     smtpPass,
-    smtpSecure: !!(req.body?.smtp_secure ?? req.body?.smtpSecure),
-    fromEmail: req.body?.from_email ?? req.body?.fromEmail,
-    fromName: req.body?.from_name ?? req.body?.fromName,
-    enabled: !!req.body?.enabled,
+    smtpSecure: body?.smtp_secure ?? body?.smtpSecure ?? !!existing?.smtp_secure,
+    fromEmail: body?.from_email ?? body?.fromEmail ?? existing?.from_email,
+    fromName: body?.from_name ?? body?.fromName ?? existing?.from_name,
+    enabled: body?.enabled ?? !!existing?.enabled,
   });
-  res.json({ success: true, settings: maskSettings(await getEmailSettings()) });
+  return { settings: maskSettings(await getEmailSettings()) };
+};
+
+export const saveSettingsRoute = async (req: Request, res: Response): Promise<void> => {
+  const result = await applyEmailSettings(req.body);
+  if ('error' in result) { res.status(400).json({ success: false, message: result.error }); return; }
+  res.json({ success: true, settings: result.settings });
 };
 
 export const getTemplates = async (_req: Request, res: Response): Promise<void> => {
@@ -50,6 +53,13 @@ export const saveTemplateRoute = async (req: Request, res: Response): Promise<vo
   res.json({ success: true });
 };
 
+export const sendEmailNow = async (recipientEmail: string, subject: string, body: string) => {
+  const settings: any = await getEmailSettings();
+  const result = await sendSmtpEmail(settings, recipientEmail, subject, body);
+  await logEmailNotification(recipientEmail, subject, body, result.ok ? 'sent' : 'failed', result.error);
+  return result;
+};
+
 export const send = async (req: Request, res: Response): Promise<void> => {
   const recipientEmail = String(req.body?.recipientEmail || req.body?.to || '');
   const subject = String(req.body?.subject || 'Inzerty notification');
@@ -58,9 +68,7 @@ export const send = async (req: Request, res: Response): Promise<void> => {
     res.status(400).json({ success: false, message: 'Platný recipientEmail je povinný.' });
     return;
   }
-  const settings: any = await getEmailSettings();
-  const result = await sendSmtpEmail(settings, recipientEmail, subject, body);
-  await logEmailNotification(recipientEmail, subject, body, result.ok ? 'sent' : 'failed', result.error);
+  const result = await sendEmailNow(recipientEmail, subject, body);
   if (!result.ok) {
     res.status(result.skipped ? 400 : 502).json({ success: false, sent: false, message: result.error || 'Odeslání e-mailu selhalo.' });
     return;

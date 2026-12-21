@@ -45,7 +45,7 @@ export const loadNegotiationSettings = async (): Promise<NegotiationSettings> =>
   };
 };
 
-const saveSettings = async (settings: NegotiationSettings): Promise<void> => {
+export const saveNegotiationSettings = async (settings: NegotiationSettings): Promise<void> => {
   await runQuery(
     `INSERT INTO negotiation_settings (id, enabled, min_profit, max_discount_percent, auto_accept_threshold, max_auto_negotiations, require_manual_final, updated_at)
      VALUES (1, ?, ?, ?, ?, ?, ?, ${usingPostgresTimestamp()})
@@ -82,7 +82,7 @@ const extractPrice = (value: string | number | null | undefined): number => {
   return match ? Number(match[1].replace(',', '.')) : 0;
 };
 
-const analyzeMessage = (message: string): {
+export const analyzeNegotiationMessage = (message: string): {
   contains_counter_offer: boolean;
   extracted_price?: number;
   sentiment: 'positive' | 'neutral' | 'negative';
@@ -105,7 +105,7 @@ const analyzeMessage = (message: string): {
   return { contains_counter_offer, extracted_price, sentiment, urgency };
 };
 
-const saveHistory = async (matchKey: string, action: string, counterPrice: number | undefined, message: string, aiSuggested: boolean): Promise<void> => {
+export const saveNegotiationHistory = async (matchKey: string, action: string, counterPrice: number | undefined, message: string, aiSuggested: boolean): Promise<void> => {
   await saveNegotiation({
     matchKey,
     offerPrice: undefined,
@@ -116,7 +116,7 @@ const saveHistory = async (matchKey: string, action: string, counterPrice: numbe
   });
 };
 
-const decideCounter = async (
+export const decideNegotiationCounter = async (
   currentOffer: number,
   counterPrice: number,
   demandPrice: number,
@@ -156,7 +156,7 @@ const decideCounter = async (
   };
 };
 
-const getNegotiationContext = async (matchKey: string): Promise<{
+export const getNegotiationContext = async (matchKey: string): Promise<{
   negotiationCount: number;
   conversationStats: { totalMessages: number; userMessages: number; counterpartMessages: number; aiGeneratedMessages: number; lastMessageAt: string | null };
   avgPatternSuccess: number;
@@ -197,7 +197,7 @@ export const saveSettingsRoute = async (req: Request, res: Response): Promise<vo
     maxAutoNegotiations: Number(req.body?.maxAutoNegotiations ?? defaultSettings.maxAutoNegotiations),
     requireManualFinal: req.body?.requireManualFinal !== false,
   };
-  await saveSettings(settings);
+  await saveNegotiationSettings(settings);
   res.json({ success: true, message: 'Settings saved', settings });
 };
 
@@ -205,14 +205,13 @@ export const getStats = async (_req: Request, res: Response): Promise<void> => {
   res.json({ success: true, stats: await getNegotiationStats() });
 };
 
-export const calculate = async (req: Request, res: Response): Promise<void> => {
-  const offerPrice = Number(req.body?.offerPrice || 0);
-  const demandPrice = Number(req.body?.demandPrice || 0);
-  const minProfit = Number(req.body?.minProfit || (await loadNegotiationSettings()).minProfit);
-  const marketAverage = Number(req.body?.marketAverage || (offerPrice + demandPrice) / 2);
-  const urgency = String(req.body?.urgency || 'medium');
-  const daysOnMarket = Number(req.body?.daysOnMarket || 0);
-
+export const calculateNegotiation = async (input: { offerPrice: number; demandPrice: number; minProfit?: number; marketAverage?: number; urgency?: string; daysOnMarket?: number }) => {
+  const offerPrice = Number(input.offerPrice || 0);
+  const demandPrice = Number(input.demandPrice || 0);
+  const minProfit = Number(input.minProfit || (await loadNegotiationSettings()).minProfit);
+  const marketAverage = Number(input.marketAverage || (offerPrice + demandPrice) / 2);
+  const urgency = String(input.urgency || 'medium');
+  const daysOnMarket = Number(input.daysOnMarket || 0);
   const spread = Math.max(0, demandPrice - offerPrice);
   const maxAcceptable = Math.max(offerPrice, demandPrice - minProfit);
   const urgencyFactor = urgency === 'high' ? 0.75 : urgency === 'medium' ? 0.6 : 0.45;
@@ -222,17 +221,19 @@ export const calculate = async (req: Request, res: Response): Promise<void> => {
     offerPrice,
     maxAcceptable,
   );
-
   const stats = await getNegotiationStats();
   const historicalBias = clamp(stats.successfulNegotiations / Math.max(1, stats.totalNegotiations), 0, 1);
-
-  res.json({
+  return {
     recommendedOffer,
     minAcceptable: Math.max(offerPrice, demandPrice - minProfit),
     maxOffer: maxAcceptable,
     reasoning: `Spread ${spread} Kč, urgence ${urgency}, ${daysOnMarket} dní na trhu, accepted history ${Math.round(historicalBias * 100)}%`,
     confidenceScore: clamp(Math.round(55 + Math.min(35, daysOnMarket * 2 + spread / 500 + historicalBias * 10)), 0, 100),
-  });
+  };
+};
+
+export const calculate = async (req: Request, res: Response): Promise<void> => {
+  res.json(await calculateNegotiation(req.body ?? {}));
 };
 
 export const counter = async (req: Request, res: Response): Promise<void> => {
@@ -240,7 +241,7 @@ export const counter = async (req: Request, res: Response): Promise<void> => {
   const counterPrice = Number(req.body?.counterPrice || 0);
   const demandPrice = Number(req.body?.demandPrice || 0);
   const minProfit = Number(req.body?.minProfit || (await loadNegotiationSettings()).minProfit);
-  res.json(await decideCounter(currentOffer, counterPrice, demandPrice, minProfit));
+  res.json(await decideNegotiationCounter(currentOffer, counterPrice, demandPrice, minProfit));
 };
 
 export const save = async (req: Request, res: Response): Promise<void> => {
@@ -291,7 +292,7 @@ export const logs = async (_req: Request, res: Response): Promise<void> => {
 
 export const analyzeMessageRoute = async (req: Request, res: Response): Promise<void> => {
   const message = String(req.body?.message || '');
-  res.json({ analysis: analyzeMessage(message) });
+  res.json({ analysis: analyzeNegotiationMessage(message) });
 };
 
 export const autoCounter = async (req: Request, res: Response): Promise<void> => {
@@ -300,9 +301,9 @@ export const autoCounter = async (req: Request, res: Response): Promise<void> =>
   const currentOffer = Number(req.body?.currentOffer || counterPrice);
   const demandPrice = Number(req.body?.demandPrice || counterPrice);
   const minProfit = Number(req.body?.minProfit || (await loadNegotiationSettings()).minProfit);
-  const response = await decideCounter(currentOffer, counterPrice, demandPrice, minProfit, matchKey ? await getNegotiationContext(matchKey) : undefined);
+  const response = await decideNegotiationCounter(currentOffer, counterPrice, demandPrice, minProfit, matchKey ? await getNegotiationContext(matchKey) : undefined);
   if (matchKey) {
-    await saveHistory(matchKey, response.action, response.counterPrice, response.message, true);
+    await saveNegotiationHistory(matchKey, response.action, response.counterPrice, response.message, true);
   }
   res.json(response);
 };

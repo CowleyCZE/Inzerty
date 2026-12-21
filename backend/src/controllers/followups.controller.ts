@@ -163,3 +163,36 @@ export const complete = async (req: Request, res: Response): Promise<void> => {
 
   res.json({ success: true, followup: { ...followup, status: 'sent', sent_at: now }, dealState: await getDealState(matchKey) });
 };
+
+/** Akce follow-upu pro MCP; vrací null, když follow-up neexistuje (kromě remind, který jen vysílá WS). */
+export const followupAction = async (
+  matchKey: string,
+  action: 'remind' | 'snooze' | 'claim' | 'complete',
+  hours = 24,
+): Promise<any | null> => {
+  const followup = await getLatestFollowup(matchKey);
+  if (action === 'remind') {
+    if (followup) {
+      await updateLatestFollowup(matchKey, { status: 'sent', sentAt: new Date().toISOString() });
+      await touchDealFollowup(matchKey, true);
+    }
+    wsService.broadcast({
+      type: 'meeting_reminder', title: 'Follow-up reminder',
+      message: `Reminder for ${matchKey}`, timestamp: new Date().toISOString(),
+      priority: 'medium', data: { matchKey, reminder: followup },
+    });
+    return { reminded: true, hadFollowup: !!followup };
+  }
+  if (!followup) return null;
+  if (action === 'snooze') {
+    const scheduledAt = new Date(Date.now() + Math.max(1, hours) * 60 * 60 * 1000).toISOString();
+    await updateLatestFollowup(matchKey, { status: 'pending', scheduledAt });
+    await touchDealFollowup(matchKey);
+    return { ...followup, status: 'pending', scheduled_at: scheduledAt };
+  }
+  const now = new Date().toISOString();
+  const status = action === 'claim' ? 'claimed' : 'sent';
+  await updateLatestFollowup(matchKey, { status, sentAt: now });
+  await touchDealFollowup(matchKey, true);
+  return { ...followup, status, sent_at: now, dealState: await getDealState(matchKey) };
+};

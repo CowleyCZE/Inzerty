@@ -72,11 +72,12 @@ const stepRunner = async <T>(step: string, fn: () => Promise<T>): Promise<{
   }
 };
 
-export const runAutomationPipeline = async (body: any): Promise<any> => {
+export const runAutomationPipeline = async (body: any, options: { dryRun?: boolean } = {}): Promise<any> => {
+  const dryRun = !!options.dryRun;
   const matchKey = String(body?.matchKey || '');
   const match = safeMatch(body?.match || {});
 
-  if (matchKey) {
+  if (matchKey && !dryRun) {
     await saveMatchMeta({
       matchKey,
       status: 'new',
@@ -99,7 +100,7 @@ export const runAutomationPipeline = async (body: any): Promise<any> => {
       similarityScore: match.similarityScore,
       arbitrageScore: match.arbitrageScore,
     });
-    if (matchKey) {
+    if (matchKey && !dryRun) {
       await saveMatchMeta({
         matchKey,
         status: 'new',
@@ -113,7 +114,7 @@ export const runAutomationPipeline = async (body: any): Promise<any> => {
 
   results.push(await stepRunner('fraud', async () => {
     const analysis = await analyzeFraud(match);
-    if (matchKey) {
+    if (matchKey && !dryRun) {
       await saveFraudAnalysis(
         matchKey,
         match.offer.url,
@@ -139,7 +140,7 @@ export const runAutomationPipeline = async (body: any): Promise<any> => {
   results.push(await stepRunner('negotiation', async () => {
     const recommendedOffer = Math.max(parsePrice(match.offer.price_value || match.offer.price), Math.round((parsePrice(match.offer.price_value || match.offer.price) + parsePrice(match.demand.price_value || match.demand.price)) / 2));
     const status = recommendedOffer >= parsePrice(match.demand.price_value || match.demand.price) ? 'rejected' : 'pending';
-    if (matchKey) {
+    if (matchKey && !dryRun) {
       await saveNegotiation({
         matchKey,
         offerPrice: Number(match.offer.price_value || 0),
@@ -163,7 +164,7 @@ export const runAutomationPipeline = async (body: any): Promise<any> => {
       return { message: 'No meeting suggestions available', suggestions: [] };
     }
 
-    if (matchKey) {
+    if (matchKey && !dryRun) {
       const startAt = new Date();
       startAt.setDate(startAt.getDate() + 1);
       startAt.setHours(11, 0, 0, 0);
@@ -189,7 +190,7 @@ export const runAutomationPipeline = async (body: any): Promise<any> => {
   }));
 
   results.push(await stepRunner('export_notify', async () => {
-    if (matchKey) {
+    if (matchKey && !dryRun) {
       wsService.broadcast({
         type: 'match_updated',
         title: 'Autonomous pipeline completed',
@@ -203,6 +204,7 @@ export const runAutomationPipeline = async (body: any): Promise<any> => {
   }));
 
   return {
+    dryRun,
     ai: {
       ollamaAvailable: !!aiStatus,
       model: null,

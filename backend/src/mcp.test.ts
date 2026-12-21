@@ -14,6 +14,7 @@ import { initDb, saveAd, saveMatch, saveMatchMeta, saveEmailSettings } from './d
 import { closeDbConnections } from './database/connection.js';
 import { runQuery } from './utils/db-helpers.js';
 import { readTools } from './mcp/read-tools.js';
+import { writeTools } from './mcp/write-tools.js';
 
 const READ_KEY = 'mcp-read-key-test';
 const now = new Date().toISOString();
@@ -119,7 +120,7 @@ describe('Fáze 2: MCP read-only server', () => {
   it('tools/list obsahuje jen read nástroje z katalogu', async () => {
     const res = await rpc('tools/list', {}, { key: READ_KEY });
     const tools = res.body.result.tools;
-    expect(tools.length).toBe(readTools.length);
+    expect(tools.length).toBe(readTools.length + writeTools.filter((t) => t.risk === 'R').length);
     expect(tools.length).toBeGreaterThanOrEqual(50);
     for (const t of tools) {
       expect(t.name).toMatch(/^inzerty_/);

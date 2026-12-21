@@ -91,7 +91,7 @@ export const getPriorityWeightsResponse = async (): Promise<PriorityWeightsRespo
   };
 };
 
-const savePrioritySettings = async (settings: PrioritySettings): Promise<void> => {
+export const savePrioritySettings = async (settings: PrioritySettings): Promise<void> => {
   await runQuery(
     `INSERT INTO priority_settings (id, enabled, auto_sort_matches, highlight_top_priority, min_priority_score, notification_threshold, sort_order, updated_at)
      VALUES (1, ?, ?, ?, ?, ?, ?, ${usingPostgresTimestamp()})
@@ -140,7 +140,7 @@ export const getPrioritySettings = async (): Promise<PrioritySettings> => {
   };
 };
 
-const saveUserCapacity = async (capacity: CapacityState): Promise<void> => {
+export const saveUserCapacity = async (capacity: CapacityState): Promise<void> => {
   await runQuery(
     `INSERT INTO user_capacity (id, max_deals, available_hours_per_week, preferred_brands, updated_at)
      VALUES (1, ?, ?, ?, ${usingPostgresTimestamp()})
@@ -193,7 +193,7 @@ const getCurrentActiveDeals = async (): Promise<number> => {
   return Number(row?.count || 0);
 };
 
-const getPriorityAutomationSettings = async (): Promise<PrioritySettings> => getPrioritySettings();
+export const getPriorityAutomationSettings = async (): Promise<PrioritySettings> => getPrioritySettings();
 
 const calculateBrandTrend = async (brand: string): Promise<{ demand: number; price: number; models: string[] }> => {
   const trendRow = await queryOne<any>(
@@ -469,7 +469,7 @@ export const getPriorityScore = async (match: MatchContext): Promise<PrioritySco
   };
 };
 
-const persistPriority = async (score: PriorityScore): Promise<void> => {
+export const persistPriority = async (score: PriorityScore): Promise<void> => {
   const priorityValue = score.recommendation === 'prioritize' ? 'high' : score.recommendation === 'skip' ? 'low' : 'medium';
   await runQuery(
     `INSERT INTO match_meta (match_key, status, note, priority, last_action_at, resolved, follow_up_at, follow_up_state, checklist_json, updated_at)

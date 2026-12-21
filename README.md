@@ -477,15 +477,17 @@ Máte problém? Otevřete [Issue](https://github.com/CowleyCZE/Inzerty/issues) n
 
 ---
 
-## 🤖 MCP server pro AI agenty (fáze 2, jen čtení)
+## 🤖 MCP server pro AI agenty (fáze 2+3, R/W/X/D nástroje)
 
-Backend vystavuje MCP endpoint `POST /mcp` (Streamable HTTP, stateless) s read-only
-nástroji `inzerty_*` (health, inzeráty, shody, obchody, fraud, priority, analytika,
-vyjednávání, schůzky, kalendář, nastavení s maskovanými tajemstvími…). Katalog:
-`docs/mcp-tools.md`.
+Backend vystavuje MCP endpoint `POST /mcp` (Streamable HTTP, stateless) se 111
+nástroji `inzerty_*`: R čtení (60), W zápis (42), X externí dopad (5, rate
+limity), D destruktivní (4, dvoufázově přes confirm_token, před mazáním
+záloha). Zápisy podporují `idempotency_key`, dlouhé operace běží jako joby.
+Katalog: `docs/mcp-tools.md`. Propojení s Muse přes Tailscale:
+`docs/muse-propojeni.md`.
 
-Zapnutí: v `backend/.env` nastavte dlouhý náhodný `MCP_API_KEY` (scope read;
-volitelně `MCP_WRITE_KEY` a `MCP_ADMIN_KEY` pro další fáze) a restartujte backend.
+Zapnutí: v `backend/.env` nastavte dlouhé náhodné klíče `MCP_API_KEY` (scope
+read), `MCP_WRITE_KEY` (R+W+X) a `MCP_ADMIN_KEY` (vše) a restartujte backend.
 Bez klíčů vrací `/mcp` v produkci 503, mimo produkci jen čtení. Endpoint je určený
 jen pro lokální síť (loopback / `MCP_ALLOWED_HOSTS`), cizí Origin se odmítá.
 

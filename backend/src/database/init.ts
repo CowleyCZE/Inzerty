@@ -15,6 +15,8 @@ const EXTRA_TABLES = [
   `CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT NOT NULL, title TEXT, message TEXT, data_json TEXT, created_at TEXT)`,
   `CREATE TABLE IF NOT EXISTS audit_log (id INTEGER PRIMARY KEY AUTOINCREMENT, actor TEXT, action TEXT NOT NULL, detail_json TEXT, created_at TEXT)`,
   `CREATE TABLE IF NOT EXISTS runtime_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, level TEXT, message TEXT, created_at TEXT)`,
+  `CREATE TABLE IF NOT EXISTS mcp_idempotency (key TEXT PRIMARY KEY, tool TEXT NOT NULL, result_json TEXT, created_at TEXT)`,
+  `CREATE TABLE IF NOT EXISTS mcp_confirmations (token_hash TEXT PRIMARY KEY, tool TEXT NOT NULL, args_json TEXT, expires_at TEXT, used INTEGER DEFAULT 0, created_at TEXT)`,
   `CREATE UNIQUE INDEX IF NOT EXISTS idx_calendar_events_unique ON calendar_events(match_key, event_type, start_at)`,
 ];
 const EXTRA_TABLES_PG = [
@@ -23,6 +25,8 @@ const EXTRA_TABLES_PG = [
   `CREATE TABLE IF NOT EXISTS events (id BIGSERIAL PRIMARY KEY, type TEXT NOT NULL, title TEXT, message TEXT, data_json TEXT, created_at TEXT)`,
   `CREATE TABLE IF NOT EXISTS audit_log (id BIGSERIAL PRIMARY KEY, actor TEXT, action TEXT NOT NULL, detail_json TEXT, created_at TEXT)`,
   `CREATE TABLE IF NOT EXISTS runtime_logs (id BIGSERIAL PRIMARY KEY, level TEXT, message TEXT, created_at TEXT)`,
+  `CREATE TABLE IF NOT EXISTS mcp_idempotency (key TEXT PRIMARY KEY, tool TEXT NOT NULL, result_json TEXT, created_at TEXT)`,
+  `CREATE TABLE IF NOT EXISTS mcp_confirmations (token_hash TEXT PRIMARY KEY, tool TEXT NOT NULL, args_json TEXT, expires_at TEXT, used INTEGER DEFAULT 0, created_at TEXT)`,
   `CREATE UNIQUE INDEX IF NOT EXISTS idx_calendar_events_unique ON calendar_events(match_key, event_type, start_at)`,
 ];
 let pgVectorReady = false;

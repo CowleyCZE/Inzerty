@@ -377,6 +377,34 @@ const loadFraudContext = async (matchKey: string, match: any): Promise<FraudCont
   };
 };
 
+/** Analýza podvodu pro MCP/REST: s match payloadem (plná) nebo jen podle matchKey z DB. Ukládá analýzu, flag a případně watchlist. */
+export const analyzeFraudForMatch = async (matchKey: string, match?: any): Promise<any | null> => {
+  const payload = match ?? await loadAnalysisRow(matchKey);
+  if (!payload) return null;
+  const analysis = await analyzeMatch(matchKey, payload, await loadFraudContext(matchKey, payload));
+  const offerUrl = payload?.offer?.url || payload?.offer_url || '';
+  const demandUrl = payload?.demand?.url || payload?.demand_url || '';
+  await saveFraudAnalysis(matchKey, offerUrl, demandUrl, analysis.riskLevel, analysis.riskScore, analysis.flags, analysis.recommendation);
+  if (match && analysis.riskScore >= 50) {
+    await saveFraudFlag({
+      adUrl: offerUrl || demandUrl,
+      adTitle: payload?.offer?.title || payload?.demand?.title || matchKey,
+      riskLevel: analysis.riskLevel,
+      riskScore: analysis.riskScore,
+      flags: analysis.flags,
+    });
+  }
+  if (match && analysis.riskLevel === 'critical') {
+    await addToWatchlist({
+      sellerIdentifier: parseSellerIdentifier(payload),
+      reason: 'Critical fraud analysis',
+      riskScore: analysis.riskScore,
+      notes: analysis.recommendation,
+    });
+  }
+  return analysis;
+};
+
 export const analyzeFull = async (req: Request, res: Response): Promise<void> => {
   const matchKey = String(req.body?.matchKey || '');
   const match = req.body?.match;

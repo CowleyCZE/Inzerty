@@ -64,7 +64,7 @@ const saveConfig = async (config: SheetsConfig): Promise<void> => {
   );
 };
 
-const rowsToCsv = (rows: Array<Record<string, any>>): string => {
+export const rowsToCsv = (rows: Array<Record<string, any>>): string => {
   if (!rows.length) return '';
   const headers = Array.from(
     rows.reduce<Set<string>>((set, row) => {
@@ -96,10 +96,9 @@ export const getSheetsConfig = async (_req: Request, res: Response): Promise<voi
   res.json({ config: maskConfig(await loadConfig() as unknown as Record<string, unknown>, SHEETS_SECRETS) });
 };
 
-export const saveSheetsConfig = async (req: Request, res: Response): Promise<void> => {
+export const applySheetsConfig = async (input: any): Promise<{ config: any } | { error: string }> => {
   const existing = await loadConfig();
-  const body = { ...(req.body ?? {}) };
-  // snake_case aliasy
+  const body = { ...(input ?? {}) };
   if (body.spreadsheetId === undefined && body.spreadsheet_id !== undefined) body.spreadsheetId = body.spreadsheet_id;
   if (body.sheetName === undefined && body.sheet_name !== undefined) body.sheetName = body.sheet_name;
   if (body.webhookUrl === undefined && body.webhook_url !== undefined) body.webhookUrl = body.webhook_url;
@@ -108,22 +107,34 @@ export const saveSheetsConfig = async (req: Request, res: Response): Promise<voi
     fields: { apiKey: 'string', spreadsheetId: 'string', sheetName: 'string', webhookUrl: 'string', useWebhook: 'boolean' },
     secrets: SHEETS_SECRETS,
   } as any) as unknown as SheetsConfig;
-
   if (config.webhookUrl) {
     try {
       const parsed = new URL(config.webhookUrl);
-      if (!['http:', 'https:'].includes(parsed.protocol)) {
-        res.status(400).json({ success: false, message: 'Invalid webhookUrl protocol' });
-        return;
-      }
+      if (!['http:', 'https:'].includes(parsed.protocol)) return { error: 'Invalid webhookUrl protocol' };
     } catch {
-      res.status(400).json({ success: false, message: 'Invalid webhookUrl' });
-      return;
+      return { error: 'Invalid webhookUrl' };
     }
   }
-
   await saveConfig(config);
-  res.json({ success: true, config: maskConfig(config as unknown as Record<string, unknown>, SHEETS_SECRETS) });
+  return { config: maskConfig(config as unknown as Record<string, unknown>, SHEETS_SECRETS) };
+};
+
+export const saveSheetsConfig = async (req: Request, res: Response): Promise<void> => {
+  const result = await applySheetsConfig(req.body);
+  if ('error' in result) { res.status(400).json({ success: false, message: result.error }); return; }
+  res.json({ success: true, config: result.config });
+};
+
+/** Export řádků přes Apps Script webhook; bez webhooku poctivě hlásí nedostupnost přímého Sheets API. */
+export const exportRowsToSheets = async (rows: Array<Record<string, any>>): Promise<any> => {
+  const config = await loadConfig();
+  if (!rows.length) return { success: true, updatedRows: 0, warning: 'No rows to export' };
+  if (config.useWebhook && config.webhookUrl) {
+    const result = await sendSheetsWebhook(config.webhookUrl, rows, config.sheetName);
+    if (!result.ok) throw new Error(`Sheets webhook selhal: ${result.error || 'neznámá chyba'}`);
+    return { success: true, updatedRows: result.updatedRows, via: 'webhook' };
+  }
+  throw new Error('Přímý export do Google Sheets API není dostupný (vyžaduje OAuth účet). Použijte Apps Script webhook (useWebhook + webhookUrl).');
 };
 
 export const exportToSheets = async (req: Request, res: Response): Promise<void> => {

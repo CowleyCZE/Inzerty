@@ -117,28 +117,34 @@ export const getConfig = async (_req: Request, res: Response): Promise<void> => 
   res.json({ config: maskConfig(await loadConfig() as unknown as Record<string, unknown>, ALERT_SECRETS) });
 };
 
-export const saveConfigRoute = async (req: Request, res: Response): Promise<void> => {
+export const applyAlertsConfig = async (body: any): Promise<{ config: any } | { error: string }> => {
   const existing = await loadConfig();
-  const config = mergeConfig(existing as unknown as Record<string, unknown>, req.body, ALERT_SPEC as any) as unknown as AlertsConfig;
+  const config = mergeConfig(existing as unknown as Record<string, unknown>, body, ALERT_SPEC as any) as unknown as AlertsConfig;
   if (!Number.isFinite(config.minProfit) || !Number.isFinite(config.minScore) || config.minScore < 0 || config.minScore > 100) {
-    res.status(400).json({ success: false, message: 'Neplatné prahy minProfit/minScore.' });
-    return;
+    return { error: 'Neplatné prahy minProfit/minScore.' };
   }
   const invalidField =
     !isHttpUrl(config.emailWebhookUrl) ? 'emailWebhookUrl'
       : !isHttpUrl(config.discordWebhookUrl) ? 'discordWebhookUrl'
         : '';
-  if (invalidField) {
-    res.status(400).json({ success: false, message: `Invalid ${invalidField}` });
-    return;
-  }
+  if (invalidField) return { error: `Invalid ${invalidField}` };
   await saveConfig(config);
-  res.json({ success: true, config: maskConfig(config as unknown as Record<string, unknown>, ALERT_SECRETS) });
+  return { config: maskConfig(config as unknown as Record<string, unknown>, ALERT_SECRETS) };
+};
+
+export const saveConfigRoute = async (req: Request, res: Response): Promise<void> => {
+  const result = await applyAlertsConfig(req.body);
+  if ('error' in result) { res.status(400).json({ success: false, message: result.error }); return; }
+  res.json({ success: true, config: result.config });
+};
+
+export const sendTestAlert = async () => {
+  const config = await loadConfig();
+  return sendAlertToAllChannels(config, 'Testovací alert Inzerty', 'Test notifikace z Inzerty backendu');
 };
 
 export const test = async (_req: Request, res: Response): Promise<void> => {
-  const config = await loadConfig();
-  const results = await sendAlertToAllChannels(config, 'Testovací alert Inzerty', 'Test notifikace z Inzerty backendu');
+  const results = await sendTestAlert();
   const sent = results.filter((r) => r.ok).length;
   wsService.broadcast({
     type: 'match_updated', title: 'Testovací alert', message: 'Test notifikace z Inzerty backendu',
@@ -152,17 +158,11 @@ export const test = async (_req: Request, res: Response): Promise<void> => {
   res.json({ success: true, message: 'Testovací alert odeslán', results });
 };
 
-export const notify = async (req: Request, res: Response): Promise<void> => {
+export const notifyTopMatches = async (matches: any[], minProfitIn?: number, minScoreIn?: number) => {
   const config = await loadConfig();
-  if (!Array.isArray(req.body?.matches)) {
-    res.status(400).json({ success: false, message: 'matches musí být pole.' });
-    return;
-  }
-  const matches = req.body.matches;
-  const minProfit = Number(req.body?.minProfit ?? config.minProfit);
-  const minScore = Number(req.body?.minScore ?? config.minScore);
+  const minProfit = Number(minProfitIn ?? config.minProfit);
+  const minScore = Number(minScoreIn ?? config.minScore);
   const topMatches = matches.filter((match: any) => Number(match.arbitrageScore || 0) >= minProfit && Number(match.overallScore || match.realOpportunityScore || 0) >= minScore);
-
   for (const match of topMatches) {
     wsService.broadcast({
       type: 'match_updated', title: 'Vysoká priorita',
@@ -170,7 +170,6 @@ export const notify = async (req: Request, res: Response): Promise<void> => {
       timestamp: new Date().toISOString(), priority: 'high', data: { match },
     });
   }
-
   let results: Awaited<ReturnType<typeof sendAlertToAllChannels>> = [];
   if (topMatches.length > 0) {
     const lines = topMatches.slice(0, 10).map((m: any) =>
@@ -179,11 +178,19 @@ export const notify = async (req: Request, res: Response): Promise<void> => {
   }
   const channelsSent = results.filter((r) => r.ok).length;
   runtimeLogger.success(`Alert notify: ${topMatches.length}/${matches.length} matches, kanály ${channelsSent}/${results.length}`);
-  res.json({
+  return {
     success: topMatches.length === 0 || channelsSent > 0,
     sent: topMatches.length,
     matched: matches.length,
     channels: results,
     config: { enabled: config.enabled, autoSendAfterCompare: config.autoSendAfterCompare, minProfit, minScore },
-  });
+  };
+};
+
+export const notify = async (req: Request, res: Response): Promise<void> => {
+  if (!Array.isArray(req.body?.matches)) {
+    res.status(400).json({ success: false, message: 'matches musí být pole.' });
+    return;
+  }
+  res.json(await notifyTopMatches(req.body.matches, req.body?.minProfit, req.body?.minScore));
 };

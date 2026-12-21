@@ -34,11 +34,10 @@ export const get = async (_req: Request, res: Response): Promise<void> => {
   });
 };
 
-export const save = async (req: Request, res: Response): Promise<void> => {
-  const body = req.body ?? {};
-  const hasModel = typeof body.ollamaModel === 'string' && body.ollamaModel.trim();
-  const hasConfig = body.config && typeof body.config === 'object';
-  if (!hasModel && !hasConfig) { badRequest(res, 'ollamaModel nebo config je povinné.'); return; }
+export const applySettings = async (body: any): Promise<any> => {
+  const hasModel = typeof body?.ollamaModel === 'string' && body.ollamaModel.trim();
+  const hasConfig = body?.config && typeof body.config === 'object';
+  if (!hasModel && !hasConfig) throw new Error('ollamaModel nebo config je povinné.');
   const stored = (await getAppConfig<any>('app_settings').catch(() => null)) ?? {};
   if (hasModel) {
     ollamaManager.setModel(body.ollamaModel.trim());
@@ -46,10 +45,18 @@ export const save = async (req: Request, res: Response): Promise<void> => {
   }
   if (hasConfig) stored.config = sanitizeSettings(body.config);
   await saveAppConfig('app_settings', stored);
-  res.json({
+  return {
     success: true,
     message: hasModel ? `Model Ollama byl uložen: ${ollamaManager.getModel()}` : 'Nastavení uloženo.',
     ollamaModel: ollamaManager.getModel(),
     config: stored.config ?? null,
-  });
+  };
+};
+
+export const save = async (req: Request, res: Response): Promise<void> => {
+  try {
+    res.json(await applySettings(req.body ?? {}));
+  } catch (error) {
+    badRequest(res, error instanceof Error ? error.message : 'Neplatné nastavení.');
+  }
 };
