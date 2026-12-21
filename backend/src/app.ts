@@ -9,6 +9,7 @@ import { queryOne } from './utils/index.js';
 import { wsService } from './websocket.js';
 import { ollamaManager } from './utils/ollama-manager.js';
 import { corsOptions, requireApiKey } from './middleware/auth.js';
+import { audit } from './services/jobs.service.js';
 
 const app = express();
 app.disable('x-powered-by');
@@ -41,6 +42,15 @@ app.get('/health', async (_req, res) => {
 });
 
 app.use(requireApiKey);
+
+// Audit zápisů (bez tajemství — audit() sanitizuje)
+app.use((req, res, next) => {
+  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) { next(); return; }
+  res.on('finish', () => {
+    void audit(`${req.method} ${req.originalUrl.split('?')[0]}`, { status: res.statusCode, body: req.body });
+  });
+  next();
+});
 app.use(router);
 
 app.get('/ws/stats', (_req, res) => {

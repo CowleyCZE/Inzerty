@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { MatchItem, MatchMeta } from '../types';
+import { apiFetch } from '../services/apiClient';
 
 interface UseExportOptions {
   filteredMatches: MatchItem[];
@@ -36,12 +37,12 @@ export const useExport = ({ filteredMatches, metaByMatch, defaultMeta, getMatchK
   useEffect(() => {
     const loadConfig = async () => {
       try {
-        const res = await fetch('http://localhost:3001/export/sheets/config');
+        const res = await apiFetch('/export/sheets/config');
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         setSheetsConfig((prev) => {
           const next = { ...prev, ...data.config };
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...next, apiKey: '', webhookUrl: '' }));
           return next;
         });
         setExportSyncState('synced');
@@ -79,7 +80,7 @@ export const useExport = ({ filteredMatches, metaByMatch, defaultMeta, getMatchK
       };
     });
 
-    const res = await fetch('http://localhost:3001/export/csv', {
+    const res = await apiFetch('/export/csv', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ rows: payload }),
@@ -103,7 +104,7 @@ export const useExport = ({ filteredMatches, metaByMatch, defaultMeta, getMatchK
 
   const saveSheetsConfig = async () => {
     try {
-      const res = await fetch('http://localhost:3001/export/sheets/config', {
+      const res = await apiFetch('/export/sheets/config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(sheetsConfig),
@@ -111,7 +112,7 @@ export const useExport = ({ filteredMatches, metaByMatch, defaultMeta, getMatchK
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       const next = { ...sheetsConfig, ...data.config };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...next, apiKey: '', webhookUrl: '' }));
       setSheetsConfig(next);
       setExportSyncState('synced');
       setExportStatus('✅ Export konfigurace uložena');
@@ -149,7 +150,7 @@ export const useExport = ({ filteredMatches, metaByMatch, defaultMeta, getMatchK
 
     try {
       const endpoint = useWebhook ? '/export/sheets/webhook' : '/export/sheets';
-      const res = await fetch(`http://localhost:3001${endpoint}`, {
+      const res = await apiFetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ 

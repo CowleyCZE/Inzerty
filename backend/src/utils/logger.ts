@@ -43,12 +43,21 @@ class RuntimeLogger {
   log(message: string, type: LogType = 'info'): LogEntry {
     const entry: LogEntry = {
       id: randomUUID(),
-      timestamp: new Date().toLocaleTimeString('cs-CZ'),
+      timestamp: new Date().toISOString(),
       message,
       type,
     };
 
     this.logs.push(entry);
+    // Perzistence do runtime_logs (fire-and-forget, nesmí shodit volajícího)
+    void import('../database/connection.js').then(async ({ getSqliteDb, getPgPool, usingPostgres }) => {
+      if (usingPostgres()) {
+        await getPgPool().query('INSERT INTO runtime_logs (level, message, created_at) VALUES ($1, $2, $3)', [type, message, entry.timestamp]);
+      } else {
+        const db = await getSqliteDb();
+        await db.run('INSERT INTO runtime_logs (level, message, created_at) VALUES (?, ?, ?)', [type, message, entry.timestamp]);
+      }
+    }).catch(() => undefined);
 
     // Omezit počet záznamů
     if (this.logs.length > this.config.maxEntries) {

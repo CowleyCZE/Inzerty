@@ -1,7 +1,7 @@
 # 🗂️ Index dokumentace - Inzerty AI Automatizace
 
 **Projekt**: Český Inzertní Scraper UI  
-**Status**: ✅ 100% KOMPLETNÍ  
+**Status**: ⚠️ Historický plán; skutečný stav viz README (sekce Bezpečnost a provoz) — tvrzení o 100 % neodpovídalo kódu  
 **Počet dokumentů**: 19  
 **Počet funkcí**: 33
 
@@ -116,4 +116,4 @@ Pro dotazy k dokumentaci kontaktujte vývojový tým.
 
 *Poslední aktualizace: 2026-03-12*  
 *Autor: Autonomní Lead Fullstack Developer*  
-*Status: ✅ 100% KOMPLETNÍ*
+*Status: historický dokument, neověřeno*

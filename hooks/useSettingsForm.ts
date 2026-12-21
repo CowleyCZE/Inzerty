@@ -16,10 +16,10 @@ export const useSettingsForm = ({ config, onSave, onClearDatabase }: UseSettings
 
   // DB/Proxy states (these are often environment variables, so we store locally for UI)
   const [usePostgres, setUsePostgres] = useState(false);
-  const [postgresUrl, setPostgresUrl] = useState('postgresql://postgres:heslo@localhost:5432/inzerty');
+  const [postgresUrl, setPostgresUrl] = useState('postgresql://postgres@localhost:5432/inzerty');
   const [ollamaUrl, setOllamaUrl] = useState('http://localhost:11434');
   const [useProxy, setUseProxy] = useState(false);
-  const [proxyPool, setProxyPool] = useState('http://user:pass@proxy1:8080,http://proxy2:8080');
+  const [proxyPool, setProxyPool] = useState('');
 
   useEffect(() => {
     setDraft(config);
@@ -31,8 +31,7 @@ export const useSettingsForm = ({ config, onSave, onClearDatabase }: UseSettings
     const savedUsePostgres = localStorage.getItem('inzerty_use_postgres');
     if (savedUsePostgres !== null) setUsePostgres(savedUsePostgres === 'true');
 
-    const savedPostgresUrl = localStorage.getItem('inzerty_postgres_url');
-    if (savedPostgresUrl) setPostgresUrl(savedPostgresUrl);
+    localStorage.removeItem('inzerty_postgres_url'); // obsahovalo heslo
 
     const savedOllamaUrl = localStorage.getItem('inzerty_ollama_url');
     if (savedOllamaUrl) setOllamaUrl(savedOllamaUrl);
@@ -40,8 +39,7 @@ export const useSettingsForm = ({ config, onSave, onClearDatabase }: UseSettings
     const savedUseProxy = localStorage.getItem('inzerty_use_proxy');
     if (savedUseProxy !== null) setUseProxy(savedUseProxy === 'true');
 
-    const savedProxyPool = localStorage.getItem('inzerty_proxy_pool');
-    if (savedProxyPool) setProxyPool(savedProxyPool);
+    localStorage.removeItem('inzerty_proxy_pool'); // mohlo obsahovat hesla
   }, [config]);
 
   const handleSave = async () => {
@@ -53,10 +51,8 @@ export const useSettingsForm = ({ config, onSave, onClearDatabase }: UseSettings
       // Persist settings
       localStorage.setItem('inzerty_signature_v1', signature);
       localStorage.setItem('inzerty_use_postgres', String(usePostgres));
-      localStorage.setItem('inzerty_postgres_url', postgresUrl);
       localStorage.setItem('inzerty_ollama_url', ollamaUrl);
       localStorage.setItem('inzerty_use_proxy', String(useProxy));
-      localStorage.setItem('inzerty_proxy_pool', proxyPool);
       
       setStatusMessage('🎯 Nastavení bylo úspěšně uloženo.');
       setTimeout(() => setStatusMessage(''), 3000);

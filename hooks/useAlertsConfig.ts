@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { MatchItem } from '../types';
+import { apiFetch } from '../services/apiClient';
 
 const ALERTS_KEY = 'inzerty_alerts_config_v1';
 
@@ -20,7 +21,8 @@ export const useAlertsConfig = () => {
 
   const persistCache = (nextConfig: typeof alertsConfig) => {
     try {
-      localStorage.setItem(ALERTS_KEY, JSON.stringify(nextConfig));
+      const { telegramBotToken, emailWebhookUrl, discordWebhookUrl, ...safe } = nextConfig;
+      localStorage.setItem(ALERTS_KEY, JSON.stringify(safe));
     } catch {
       // Ignore cache failures
     }
@@ -41,7 +43,7 @@ export const useAlertsConfig = () => {
   useEffect(() => {
     const loadAlertsConfig = async () => {
       try {
-        const res = await fetch('http://localhost:3001/alerts/config');
+        const res = await apiFetch('/alerts/config');
         if (!res.ok) {
           throw new Error(`HTTP ${res.status}`);
         }
@@ -63,7 +65,7 @@ export const useAlertsConfig = () => {
   const sendTopAlerts = async (filteredMatches: MatchItem[]) => {
     setAlertsStatus('Odesílám alerty...');
     try {
-      await fetch('http://localhost:3001/alerts/notify', {
+      await apiFetch('/alerts/notify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ 
@@ -83,7 +85,7 @@ export const useAlertsConfig = () => {
 
   const saveAlertsConfig = async () => {
     try {
-      const res = await fetch('http://localhost:3001/alerts/config', {
+      const res = await apiFetch('/alerts/config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(alertsConfig),
@@ -104,7 +106,7 @@ export const useAlertsConfig = () => {
   const testAlerts = async () => {
     setAlertsStatus('Posílám testovací alert...');
     try {
-      const res = await fetch('http://localhost:3001/alerts/test', { method: 'POST' });
+      const res = await apiFetch('/alerts/test', { method: 'POST' });
       if (res.ok) {
         setAlertsStatus('✅ Testovací alert odeslán!');
         setAlertsSyncState('synced');

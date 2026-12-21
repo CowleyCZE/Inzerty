@@ -684,7 +684,7 @@ export const calculatePriority = async (req: Request, res: Response): Promise<vo
   res.json({ score });
 };
 
-export const recalculateAll = async (_req: Request, res: Response): Promise<void> => {
+export const recalculateAllPriorities = async (): Promise<{ updated: number }> => {
   const { matches } = await buildDashboard();
   for (const match of matches) {
     await persistPriority({
@@ -702,6 +702,11 @@ export const recalculateAll = async (_req: Request, res: Response): Promise<void
       calculatedAt: new Date().toISOString(),
     });
   }
-  res.json({ success: true, updated: matches.length });
+  return { updated: matches.length };
+};
+
+export const recalculateAll = async (_req: Request, res: Response): Promise<void> => {
+  const { updated } = await recalculateAllPriorities();
+  res.json({ success: true, updated });
 };
 

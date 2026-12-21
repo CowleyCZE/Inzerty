@@ -72,9 +72,9 @@ const stepRunner = async <T>(step: string, fn: () => Promise<T>): Promise<{
   }
 };
 
-export const runAll = async (req: Request, res: Response): Promise<void> => {
-  const matchKey = String(req.body?.matchKey || '');
-  const match = safeMatch(req.body?.match || {});
+export const runAutomationPipeline = async (body: any): Promise<any> => {
+  const matchKey = String(body?.matchKey || '');
+  const match = safeMatch(body?.match || {});
 
   if (matchKey) {
     await saveMatchMeta({
@@ -202,7 +202,7 @@ export const runAll = async (req: Request, res: Response): Promise<void> => {
     return { message: 'Notifications broadcast', notified: true, ai: aiStatus };
   }));
 
-  res.json({
+  return {
     ai: {
       ollamaAvailable: !!aiStatus,
       model: null,
@@ -214,5 +214,9 @@ export const runAll = async (req: Request, res: Response): Promise<void> => {
       partialSuccess: results.some((item) => item.success) && results.some((item) => !item.success),
     },
     results,
-  });
+  };
+};
+
+export const runAll = async (req: Request, res: Response): Promise<void> => {
+  res.json(await runAutomationPipeline(req.body ?? {}));
 };

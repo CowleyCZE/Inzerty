@@ -80,9 +80,6 @@ Model:`;
     const cacheKey = getAICacheKey(prompt, ollamaModel);
     const cached = getCachedAIResponse(cacheKey);
     if (cached) return { ...cached, source: cached.source ?? 'ai' };
-    if ((ollamaManager as any).getModel && /minilm|embedding/i.test(ollamaManager.getModel())) {
-      return { text: generateFallbackMessage(context), reasoning: 'Embedding-only model neumí generovat text, použita šablona.', source: 'fallback' };
-    }
 
     const response = await axios.post(
       ollamaManager.createUrl('/api/generate'),
@@ -235,8 +232,8 @@ Formát odpovědi JSON:
     const cacheKey = getAICacheKey(prompt, ollamaModel);
     const cached = getCachedAIResponse(cacheKey);
     if (cached) return { ...cached, source: cached.source ?? 'ai' };
-    if ((ollamaManager as any).getModel && /minilm|embedding/i.test(ollamaManager.getModel())) {
-      return { text: generateFallbackMessage(context), reasoning: 'Embedding-only model neumí generovat text, použita šablona.', source: 'fallback' };
+    if (isEmbeddingOnlyModel(ollamaModel)) {
+      return { text: generateFallbackMessage(context), reasoning: 'Embedding-only model neumí generovat text, použita šablona.', source: 'fallback' as const };
     }
 
     const response = await axios.post(
@@ -361,9 +358,6 @@ Formát odpovědi JSON:
     const cacheKey = getAICacheKey(prompt, ollamaModel);
     const cached = getCachedAIResponse(cacheKey);
     if (cached) return { ...cached, source: cached.source ?? 'ai' };
-    if ((ollamaManager as any).getModel && /minilm|embedding/i.test(ollamaManager.getModel())) {
-      return { text: generateFallbackMessage(context), reasoning: 'Embedding-only model neumí generovat text, použita šablona.', source: 'fallback' };
-    }
 
     const response = await axios.post(
       ollamaManager.createUrl('/api/generate'),
@@ -433,9 +427,6 @@ Formát odpovědi JSON:
     const cacheKey = getAICacheKey(prompt, ollamaModel);
     const cached = getCachedAIResponse(cacheKey);
     if (cached) return { ...cached, source: cached.source ?? 'ai' };
-    if ((ollamaManager as any).getModel && /minilm|embedding/i.test(ollamaManager.getModel())) {
-      return { text: generateFallbackMessage(context), reasoning: 'Embedding-only model neumí generovat text, použita šablona.', source: 'fallback' };
-    }
 
     const response = await axios.post(
       ollamaManager.createUrl('/api/generate'),
@@ -558,9 +549,6 @@ Formát odpovědi JSON:
     const cacheKey = getAICacheKey(prompt, ollamaModel);
     const cached = getCachedAIResponse(cacheKey);
     if (cached) return { ...cached, source: cached.source ?? 'ai' };
-    if ((ollamaManager as any).getModel && /minilm|embedding/i.test(ollamaManager.getModel())) {
-      return { text: generateFallbackMessage(context), reasoning: 'Embedding-only model neumí generovat text, použita šablona.', source: 'fallback' };
-    }
 
     const response = await axios.post(
       ollamaManager.createUrl('/api/generate'),

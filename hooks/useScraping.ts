@@ -1,5 +1,6 @@
 import { useState, useCallback } from 'react';
 import { Ad, Config, MatchItem, ScrapeSummaryData } from '../types';
+import { apiFetch, runJob } from '../services/apiClient';
 
 interface UseScrapingOptions {
   config: Config;
@@ -27,7 +28,7 @@ export const useScraping = ({ config, setProgress }: UseScrapingOptions) => {
     try {
       // Check backend
       try {
-        const statusRes = await fetch('http://localhost:3001/ollama/status', { signal: AbortSignal.timeout(5000) });
+        const statusRes = await apiFetch('/ollama/status', { signal: AbortSignal.timeout(5000) });
         if (!statusRes.ok) throw new Error();
       } catch (e) {
         setProgress('❌ Backend server neběží. Spusťte: cd backend && npm start');
@@ -38,25 +39,12 @@ export const useScraping = ({ config, setProgress }: UseScrapingOptions) => {
 
       const enabledPlatforms = config.enabledPlatforms || ['bazos_cz'];
       const useMultiPlatform = enabledPlatforms.length > 1 || enabledPlatforms[0] !== 'bazos_cz';
-      const endpoint = useMultiPlatform ? '/scrape-all-multi' : '/scrape-all';
       
-      const response = await fetch(`http://localhost:3001${endpoint}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
-          selectors: config.selectors, 
-          scrapingOptions: config.scrapingOptions || { stopOnKnownAd: true, maxAdsPerTypePerBrand: 50 },
-          enabledPlatforms: useMultiPlatform ? enabledPlatforms : undefined,
-        }),
-        signal: AbortSignal.timeout(600000)
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || `Server vrátil chybu ${response.status}`);
-      }
-
-      const result = await response.json();
+      const result = await runJob('/jobs/scrape', {
+        selectors: config.selectors,
+        scrapingOptions: config.scrapingOptions || { stopOnKnownAd: true, maxAdsPerTypePerBrand: 50 },
+        enabledPlatforms: useMultiPlatform ? enabledPlatforms : undefined,
+      }, (job) => setProgress(`Scrapování: ${job.progress} % — ${job.message}`));
       
       if (useMultiPlatform) {
         setScrapeSummary({
@@ -96,24 +84,13 @@ export const useScraping = ({ config, setProgress }: UseScrapingOptions) => {
     setProgress('Spouštím porovnávání...');
 
     try {
-      const response = await fetch('http://localhost:3001/compare', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          comparisonMethod: config.comparisonMethod || 'auto',
-          filterRules: config.filterRules || {
-            blacklistTerms: [],
-            whitelistModels: [],
-            minPrice: null,
-            maxPrice: null,
-            minStorageGb: null,
-          },
-          hideResolved: true,
-        }),
-      });
-
-      if (!response.ok) throw new Error();
-      const result = await response.json();
+      const result = await runJob('/jobs/compare', {
+        comparisonMethod: config.comparisonMethod || 'auto',
+        filterRules: config.filterRules || {
+          blacklistTerms: [], whitelistModels: [], minPrice: null, maxPrice: null, minStorageGb: null,
+        },
+        hideResolved: true,
+      }, (job) => setProgress(`Porovnávání: ${job.progress} % — ${job.message}`));
       setMatchedAds(result.data);
       setAppState('comparing-done');
       setProgress(`Porovnání dokončeno. Nalezeno ${result.data.length} shod.`);
@@ -131,24 +108,13 @@ export const useScraping = ({ config, setProgress }: UseScrapingOptions) => {
     setProgress('Spouštím porovnání uložených inzerátů...');
 
     try {
-      const response = await fetch('http://localhost:3001/compare', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          comparisonMethod: config.comparisonMethod || 'auto',
-          filterRules: config.filterRules || {
-            blacklistTerms: [],
-            whitelistModels: [],
-            minPrice: null,
-            maxPrice: null,
-            minStorageGb: null,
-          },
-          hideResolved: true,
-        }),
-      });
-
-      if (!response.ok) throw new Error();
-      const result = await response.json();
+      const result = await runJob('/jobs/compare', {
+        comparisonMethod: config.comparisonMethod || 'auto',
+        filterRules: config.filterRules || {
+          blacklistTerms: [], whitelistModels: [], minPrice: null, maxPrice: null, minStorageGb: null,
+        },
+        hideResolved: true,
+      }, (job) => setProgress(`Porovnávání: ${job.progress} % — ${job.message}`));
       setMatchedAds(result.data);
       setAppState('comparing-done');
       setProgress(`Porovnání uložených inzerátů dokončeno. Nalezeno ${result.data.length} shod.`);

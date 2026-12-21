@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { apiFetch } from '../services/apiClient';
 
 interface MeetingSuggestion {
   place: {
@@ -32,11 +33,12 @@ const MeetingScheduler: React.FC<MeetingSchedulerProps> = ({
   const [loading, setLoading] = useState(false);
   const [selectedSuggestion, setSelectedSuggestion] = useState<MeetingSuggestion | null>(null);
   const [scheduled, setScheduled] = useState(false);
+  const [sourceNote, setSourceNote] = useState('');
 
   const generateSuggestions = async () => {
     setLoading(true);
     try {
-      const response = await fetch('http://localhost:3001/meeting/suggest', {
+      const response = await apiFetch('/meeting/suggest', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -49,6 +51,7 @@ const MeetingScheduler: React.FC<MeetingSchedulerProps> = ({
       if (response.ok) {
         const data = await response.json();
         setSuggestions(data.suggestions || []);
+        setSourceNote(data.note || (data.source === 'template' ? 'Šablonové návrhy podle města; Google Places není připojené.' : ''));
       }
     } catch (error) {
       console.error('Error generating suggestions:', error);
@@ -65,7 +68,7 @@ const MeetingScheduler: React.FC<MeetingSchedulerProps> = ({
     if (!selectedSuggestion) return;
 
     try {
-      const response = await fetch('http://localhost:3001/meeting/schedule', {
+      const response = await apiFetch('/meeting/schedule', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -169,6 +172,7 @@ const MeetingScheduler: React.FC<MeetingSchedulerProps> = ({
       {suggestions.length > 0 && (
         <div className="space-y-3">
           <h4 className="text-sm font-medium text-slate-300">Vyberte návrh:</h4>
+          {sourceNote && <p className="text-xs text-amber-300">{sourceNote}</p>}
           <div className="space-y-2">
             {suggestions.map((suggestion, idx) => (
               <div

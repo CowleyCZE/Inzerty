@@ -30,7 +30,7 @@ Webová aplikace pro **scrapování, ukládání a porovnávání inzerátů** m
 
 ### ✅ Plánovač schůzek a Kalendář
 
-- AI návrhy nejbezpečnějších míst k předání podle lokality inzerátu.
+- Šablonové návrhy míst k předání podle města (Google Places není připojené, vyžaduje API klíč).
 - Systém automatických upomínek a přímý iCal export plánovaných událostí.
 
 ### ✅ Inkrementální scraping
@@ -460,3 +460,17 @@ SCRAPER_PROXY_URLS=http://proxy1:8080,http://proxy2:8080
 
 Máte problém? Otevřete [Issue](https://github.com/CowleyCZE/Inzerty/issues) na GitHubu.
 # Webhook test
+
+
+---
+
+## 🔐 Bezpečnost a provoz (fáze 0–1, 2026-12-21)
+
+- Backend naslouchá na `127.0.0.1` (přepis `HOST`), API vyžaduje hlavičku `x-api-key`, pokud je nastaven `API_KEY` (v produkci bez klíče vrací 503). `GET /health` je veřejný a nevrací data.
+- Frontend: `VITE_BACKEND_API_KEY` musí odpovídat `API_KEY`; adresa přes `VITE_API_URL` / `VITE_WS_URL`. Viz `.env.example` a `backend/.env.example`.
+- Tajemství (tokeny, webhooky, SMTP heslo) se z API vrací jen maskovaná a neukládají se do `localStorage`; zdrojem pravdy je backend.
+- Dlouhé operace běží jako joby: `POST /jobs/scrape|compare|automation|recalculate`, stav `GET /jobs/:id`, zrušení `POST /jobs/:id/cancel`, události `GET /events?after=<id>`. Zápisy se auditují (bez tajemství).
+- Alerty (Telegram/Discord/e-mail webhook), Sheets webhook a SMTP e-mail skutečně odesílají a při chybě vrací poctivou chybu. Přímé Google Sheets API bez OAuth účtu vrací 501; použijte Apps Script webhook.
+- Mazání DB/logů vyžaduje tělo `{"confirm":"SMAZAT"}`; před mazáním SQLite vzniká záloha v `backend/backups/`.
+- CI (GitHub Actions): `npm ci`, typecheck, testy a build frontendu i backendu.
+- Známá omezení: zrušení jobu je kooperativní (mezi kroky, ne uprostřed HTTP požadavku scraperu); embedding-only Ollama model (`all-minilm:22m`) neumí generovat text — AI zprávy pak vrací označený `source: "fallback"`.

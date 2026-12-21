@@ -70,11 +70,11 @@ describe('Matching Service', () => {
       model_ai: 'iPhone 13 Pro 128GB'
     };
 
-    vi.mocked(database.getAllAdsByType).mockImplementation(async (type) => {
+    vi.mocked(database.getAllAdsByType).mockImplementation((async (type: string) => {
       if (type === 'nabidka') return [mockOffer];
       if (type === 'poptavka') return [mockDemand];
       return [];
-    });
+    }) as any);
 
     const result = await findMatches({ comparisonMethod: 'ollama' });
     
@@ -106,11 +106,11 @@ describe('Matching Service', () => {
       description: 'Rychlé jednání',
     };
 
-    vi.mocked(database.getAllAdsByType).mockImplementation(async (type) => {
+    vi.mocked(database.getAllAdsByType).mockImplementation((async (type: string) => {
       if (type === 'nabidka') return [mockOffer];
       if (type === 'poptavka') return [mockDemand];
       return [];
-    });
+    }) as any);
 
     const result = await findMatches({ comparisonMethod: 'local-keyword' });
     
@@ -142,11 +142,11 @@ describe('Matching Service', () => {
       model_ai: 'iPhone 17 Pro',
     };
 
-    vi.mocked(database.getAllAdsByType).mockImplementation(async (type) => {
+    vi.mocked(database.getAllAdsByType).mockImplementation((async (type: string) => {
       if (type === 'nabidka') return [mockOffer];
       if (type === 'poptavka') return [mockDemand];
       return [];
-    });
+    }) as any);
 
     const result = await findMatches({ comparisonMethod: 'ollama' });
     // Nabídka 256GB musí pasovat na poptávku s 256GB/512GB/1TB/2TB
@@ -177,11 +177,11 @@ describe('Matching Service', () => {
       model_ai: 'iPhone 17 Pro',
     };
 
-    vi.mocked(database.getAllAdsByType).mockImplementation(async (type) => {
+    vi.mocked(database.getAllAdsByType).mockImplementation((async (type: string) => {
       if (type === 'nabidka') return [mockOffer];
       if (type === 'poptavka') return [mockDemand];
       return [];
-    });
+    }) as any);
 
     const result = await findMatches({ comparisonMethod: 'ollama' });
     // Nabídka 128GB nesmí matchovat poptávku vyžadující 256GB nebo 512GB

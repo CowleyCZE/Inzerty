@@ -29,6 +29,7 @@ import analyticsRoutes from './analytics.routes.js';
 import checkpointsRoutes from './checkpoints.routes.js';
 import aiRoutes from './ai.routes.js';
 import { scrapeAllMulti } from '../controllers/scraping.controller.js';
+import jobsRoutes, { eventsRouter } from './jobs.routes.js';
 
 const router = Router();
 
@@ -61,5 +62,7 @@ router.use('/analytics', analyticsRoutes);
 router.use('/checkpoints', checkpointsRoutes);
 router.use('/ai', aiRoutes);
 router.post('/scrape-all-multi', scrapeAllMulti); // alias pro frontend
+router.use('/jobs', jobsRoutes);
+router.use('/events', eventsRouter);
 
 export default router;

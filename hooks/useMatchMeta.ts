@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { MatchMeta, MatchStatus, MatchPriority, DueDiligenceChecklist } from '../types';
+import { apiGet, apiPost } from '../services/apiClient';
 
 const STORAGE_KEY = 'inzerty_match_meta_v2';
 
@@ -27,9 +28,17 @@ export const useMatchMeta = () => {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) setMetaByMatch(JSON.parse(raw));
-    } catch {
-      setMetaByMatch({});
-    }
+    } catch { /* cache je volitelná */ }
+    // Backend je zdroj pravdy; cache jen pro okamžité zobrazení
+    apiGet('/match-meta?limit=1000')
+      .then((data) => {
+        if (Array.isArray(data.items)) {
+          const byKey: Record<string, MatchMeta> = {};
+          for (const item of data.items) byKey[item.matchKey] = { ...defaultMeta(), ...item };
+          setMetaByMatch(byKey);
+        }
+      })
+      .catch(() => undefined);
   }, []);
 
   useEffect(() => {
@@ -47,11 +56,7 @@ export const useMatchMeta = () => {
     setMetaByMatch((prev) => ({ ...prev, [matchKey]: next }));
     
     try {
-      await fetch('http://localhost:3001/match-meta', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ matchKey, ...next }),
-      });
+      await apiPost('/match-meta', { matchKey, ...next });
     } catch (e) {
       console.warn('Sync s backendem selhal', e);
     }

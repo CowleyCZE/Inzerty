@@ -31,17 +31,16 @@ export const scrapeAll = async (req: Request, res: Response): Promise<void> => {
   }
 };
 
-export const scrapeAllMulti = async (req: Request, res: Response): Promise<void> => {
-  const { enabledPlatforms, scrapingOptions } = req.body;
+export const runScrapeMulti = async (body: any, onProgress?: (pct: number, msg: string) => Promise<void>, isCancelled?: () => Promise<boolean>): Promise<any> => {
+  const { enabledPlatforms, scrapingOptions } = body ?? {};
 
   const platforms: string[] = enabledPlatforms || ['bazos_cz'];
 
   if (!Array.isArray(platforms) || platforms.length === 0) {
-    res.status(400).json({ message: 'enabledPlatforms musí být neprázdné pole' });
-    return;
+    throw new Error('enabledPlatforms musí být neprázdné pole');
   }
+  {
 
-  try {
     let totalOffers = 0;
     let totalDemands = 0;
     let totalSaved = 0;
@@ -54,7 +53,9 @@ export const scrapeAllMulti = async (req: Request, res: Response): Promise<void>
       maxAdsPerTypePerBrand: Math.max(1, Math.min(500, Number(opts.maxAdsPerTypePerBrand || 50))),
     };
 
-    for (const platform of platforms) {
+    for (const [index, platform] of platforms.entries()) {
+      if (isCancelled && await isCancelled()) throw new Error('__cancelled__');
+      await onProgress?.(Math.round((index / platforms.length) * 100), `Scrapuji ${platform}…`);
       try {
         pushRuntimeLog(`Začínám scrape pro platformu ${platform}`, 'system');
         const scraper = ScraperFactory.create(platform as AdSource);
@@ -85,7 +86,7 @@ export const scrapeAllMulti = async (req: Request, res: Response): Promise<void>
       }
     }
 
-    res.json({
+    return {
       message: `Scrapování dokončeno! Načteno ${totalOffers} nabídek a ${totalDemands} poptávek; do DB uloženo ${totalSaved} inzerátů z platforem: ${successPlatforms.join(', ')}.`,
       data: {
         totalAds: totalOffers + totalDemands,
@@ -93,11 +94,16 @@ export const scrapeAllMulti = async (req: Request, res: Response): Promise<void>
         platformResults,
         successPlatforms,
       },
-    });
+    };
+  }
+};
+
+export const scrapeAllMulti = async (req: Request, res: Response): Promise<void> => {
+  try {
+    res.json(await runScrapeMulti(req.body ?? {}));
   } catch (error) {
-    pushRuntimeLog(`Chyba multi-platform scrapování: ${error instanceof Error ? error.message : 'neznámá chyba'}`, 'error');
-    console.error('Během multi-platform scrapování došlo k chybě:', error);
-    const errorMessage = error instanceof Error ? error.message : 'Došlo k neznámé chybě';
-    res.status(500).json({ message: 'Během multi-platform scrapování došlo k chybě.', error: errorMessage });
+    const message = error instanceof Error ? error.message : 'neznámá chyba';
+    pushRuntimeLog(`Chyba multi-platform scrapování: ${message}`, 'error');
+    res.status(message.includes('enabledPlatforms') ? 400 : 500).json({ success: false, message: 'Během multi-platform scrapování došlo k chybě.', error: message });
   }
 };

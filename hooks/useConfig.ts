@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Config } from '../types';
 import { DEFAULT_CONFIG } from '../constants.tsx';
+import { apiGet, apiPost } from '../services/apiClient';
 
 const SETTINGS_STORAGE_KEY = 'inzerty_settings_v1';
 
@@ -23,24 +24,20 @@ export const useConfig = () => {
       } catch {}
     }
 
-    const alertRaw = localStorage.getItem('inzerty_alerts_config_v1');
-    if (alertRaw) {
-      try {
-        setAlertsConfig(JSON.parse(alertRaw));
-      } catch {}
-    }
+    // Staré alert tajemství z localStorage odstranit (zdroj pravdy je backend)
+    localStorage.removeItem('inzerty_alerts_config_v1');
   }, []);
 
   // Load from server on mount
   useEffect(() => {
     const loadServerSettings = async () => {
       try {
-        const res = await fetch('http://localhost:3001/settings');
-        if (!res.ok) return;
-        const data = await res.json();
-        if (typeof data.ollamaModel === 'string' && data.ollamaModel.trim()) {
-          setConfig((prev) => ({ ...prev, ollamaModel: data.ollamaModel.trim() }));
-        }
+        const data = await apiGet('/settings');
+        setConfig((prev) => ({
+          ...prev,
+          ...(data.config && typeof data.config === 'object' ? data.config : {}),
+          ...(typeof data.ollamaModel === 'string' && data.ollamaModel.trim() ? { ollamaModel: data.ollamaModel.trim() } : {}),
+        }));
       } catch {
         // settings endpoint may be unavailable
       }
@@ -53,16 +50,10 @@ export const useConfig = () => {
     localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(nextConfig));
 
     try {
-      const response = await fetch('http://localhost:3001/settings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ollamaModel: nextConfig.ollamaModel || 'all-minilm:22m' }),
+      const payload = await apiPost('/settings', {
+        ollamaModel: nextConfig.ollamaModel || 'all-minilm:22m',
+        config: nextConfig,
       });
-
-      const payload = await response.json();
-      if (!response.ok) {
-        throw new Error(payload.message || 'Uložení nastavení selhalo.');
-      }
 
       setProgress(payload.message || 'Nastavení bylo uloženo.');
     } catch (error) {
@@ -72,11 +63,7 @@ export const useConfig = () => {
 
   const handleClearDatabase = useCallback(async () => {
     try {
-      const response = await fetch('http://localhost:3001/database/clear', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirm: 'SMAZAT' }) });
-      const payload = await response.json();
-      if (!response.ok) {
-        throw new Error(payload.message || 'Mazání databáze selhalo.');
-      }
+      const payload = await apiPost('/database/clear', { confirm: 'SMAZAT' });
       setProgress(payload.message || 'Databáze byla vymazána.');
       return true;
     } catch (e) {
