@@ -10,8 +10,8 @@
 #   5. ověří /health a vystaví jen cestu /mcp přes Tailscale Serve
 #
 # Použití:
-#   ./deploy/muse-setup.sh            ostrý běh
-#   ./deploy/muse-setup.sh --dry-run  jen vypíše, co by udělal (nic nemění)
+#   bash deploy/muse-setup.sh            ostrý běh
+#   bash deploy/muse-setup.sh --dry-run  jen vypíše, co by udělal (nic nemění)
 #
 # Předpoklad: v Tailscale adminu (login.tailscale.com -> DNS) jsou zapnuté
 # MagicDNS a HTTPS Certificates. Bez nich Serve nevydá certifikát.

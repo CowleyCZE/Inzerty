@@ -25,8 +25,8 @@ nevypíše). Předem jen v Tailscale adminu
 ```bash
 cd ~/Documents/Github/Inzerty   # cesta podle skutečného klonu
 git pull
-./deploy/muse-setup.sh --dry-run   # volitelně: jen ukáže plán, nic nemění
-./deploy/muse-setup.sh
+bash deploy/muse-setup.sh --dry-run   # volitelně: jen ukáže plán, nic nemění
+bash deploy/muse-setup.sh
 ```
 
 Skript zkontroluje prostředí a přihlášení Tailscale, stáhne kód,
