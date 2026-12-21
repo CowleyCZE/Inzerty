@@ -14,6 +14,7 @@ import * as cheerio from 'cheerio';
 import axios from 'axios';
 import { saveAd, getScrapeCheckpoint, updateScrapeCheckpoint } from '../database.js';
 import { pushRuntimeLog } from '../utils/logger.js';
+import { classifyAdType, normalizeLocation, type AdType } from '../utils/ad-classification.js';
 
 export interface ScrapingOptions {
   stopOnKnownAd: boolean;
@@ -22,14 +23,31 @@ export interface ScrapingOptions {
 
 export interface ScrapingResult {
   ads: any[];
+  /** Nově vložené záznamy (insert). */
   savedAdsCount: number;
+  /** Aktualizované existující záznamy. */
+  updatedAdsCount: number;
+  /** Duplicity v rámci jednoho běhu, přeskočené bez uložení. */
+  skippedDuplicateCount: number;
+  insertedByType: Record<AdType, number>;
+  updatedByType: Record<AdType, number>;
+  loadedByType: Record<AdType, number>;
+  /** První viděný inzerát stránky pro checkpoint (i když se nic neuložilo). */
+  checkpointCandidate: { url: string | null; date: string | null } | null;
 }
 
 export interface ScrapingSummary {
+  /** Unikátní načtené inzeráty podle finální klasifikace. */
   nabidkaCount: number;
   poptavkaCount: number;
+  /** Nově vložené do DB podle finální klasifikace. */
   savedNabidkaCount: number;
   savedPoptavkaCount: number;
+  /** Aktualizované existující záznamy podle finální klasifikace. */
+  updatedNabidkaCount: number;
+  updatedPoptavkaCount: number;
+  /** Duplicity přeskočené v rámci běhu (stejný inzerát z více dotazů/značek). */
+  skippedDuplicateCount: number;
 }
 
 /**
@@ -53,30 +71,47 @@ export const scrapeAllBrands = async (
     'system'
   );
 
-  let totalOffers = 0;
-  let totalDemands = 0;
-  let totalSavedOffers = 0;
-  let totalSavedDemands = 0;
+  const summary: ScrapingSummary = {
+    nabidkaCount: 0,
+    poptavkaCount: 0,
+    savedNabidkaCount: 0,
+    savedPoptavkaCount: 0,
+    updatedNabidkaCount: 0,
+    updatedPoptavkaCount: 0,
+    skippedDuplicateCount: 0,
+  };
+  // Dedupe napříč celým během: stejný inzerát se najde v kategorii značky,
+  // v „Ostatní“ i ve více poptávkových dotazech — počítá a ukládá se jednou.
+  const seenUrls = new Set<string>();
+
+  const aggregate = (result: ScrapingResult) => {
+    summary.nabidkaCount += result.loadedByType.nabidka;
+    summary.poptavkaCount += result.loadedByType.poptavka;
+    summary.savedNabidkaCount += result.insertedByType.nabidka;
+    summary.savedPoptavkaCount += result.insertedByType.poptavka;
+    summary.updatedNabidkaCount += result.updatedByType.nabidka;
+    summary.updatedPoptavkaCount += result.updatedByType.poptavka;
+    summary.skippedDuplicateCount += result.skippedDuplicateCount;
+  };
 
   for (const brand of brands) {
     pushRuntimeLog(`Scrapuji inzeráty pro ${brand}`, 'system');
     const brandUrlSegment = getBrandSegment(brand);
+    const brandBefore = { ...summary };
 
-    // 1. Scrapování nabídek
+    // 1. Scrapování nabídek (typ se určuje podle obsahu, ne dotazu)
     pushRuntimeLog(`  Scrapuji nabídky pro ${brand}`, 'info');
-    const offerUrl = getBazosBrandUrls(brand, brandUrlSegment, 'nabidka')[0] || 
+    const offerUrl = getBazosBrandUrls(brand, brandUrlSegment, 'nabidka')[0] ||
                      `https://mobil.bazos.cz/${brandUrlSegment}/`;
-    const offerResult = await scrapeUrl(offerUrl, brand, 'nabidka', selectors, effectiveOptions);
+    const offerResult = await scrapeUrl(offerUrl, brand, 'nabidka', selectors, effectiveOptions, { seenUrls });
+    aggregate(offerResult);
 
-    totalOffers += offerResult.ads.length;
-    totalSavedOffers += offerResult.savedAdsCount;
-
-    // 2. Scrapování poptávek
+    // 2. Scrapování poptávek — jeden dotaz na klíčové slovo, stránkování
+    //    řeší scrapeUrl přes odkaz „Další“. Checkpoint se aktualizuje jednou
+    //    za značku+typ z nejnovějšího kandidáta, ne po každém dotazu.
     pushRuntimeLog(`  Scrapuji poptávky pro ${brand}`, 'info');
     const demandUrls = getBazosBrandUrls(brand, brandUrlSegment, 'poptavka');
-    let demandAds: any[] = [];
-    let demandSavedCount = 0;
-    const seenDemandUrls = new Set<string>();
+    let checkpointCandidate: { url: string | null; date: string | null } | null = null;
 
     for (let i = 0; i < demandUrls.length; i++) {
       const demandUrl = demandUrls[i] ?? '';
@@ -88,69 +123,95 @@ export const scrapeAllBrands = async (
       const demandResult = await scrapeUrl(demandUrl, brand, 'poptavka', selectors, {
         ...effectiveOptions,
         stopOnKnownAd: false,
-      });
+      }, { seenUrls, updateCheckpoint: false });
+      aggregate(demandResult);
 
-      // Filtrujeme duplicity mezi různými vyhledáváními
-      const newAds = demandResult.ads.filter(ad => !seenDemandUrls.has(ad.url));
-      newAds.forEach(ad => seenDemandUrls.add(ad.url));
-
-      demandAds.push(...newAds);
-      demandSavedCount += demandResult.savedAdsCount;
-
-      if (newAds.length > 0) {
-        pushRuntimeLog(`    Nalezeno ${newAds.length} poptávek pro "${keyword}"`, 'success');
+      if (!checkpointCandidate && demandResult.checkpointCandidate) {
+        checkpointCandidate = demandResult.checkpointCandidate;
+      }
+      if (demandResult.ads.length > 0) {
+        pushRuntimeLog(`    Nalezeno ${demandResult.ads.length} inzerátů pro "${keyword}"`, 'success');
       }
     }
 
-    // Pro poptávky musíme detekovat typ
-    const actualDemands = demandAds.filter(ad => ad.ad_type === 'poptavka');
-    const accidentalOffers = demandAds.filter(ad => ad.ad_type === 'nabidka');
-
-    if (accidentalOffers.length > 0) {
-      pushRuntimeLog(`    Vyřazeno ${accidentalOffers.length} nabídek z výsledků poptávek (špatný typ)`, 'info');
+    // Checkpoint je klíčovaný vyhledávací kategorií (brand), ne značkou
+    // inzerátu — kategorie Huawei na Bazoši obsahuje i Honor inzeráty,
+    // takže checkpoint Huawei může ukazovat na Honor inzerát. To je správně
+    // pro inkrementální scraping; značka inzerátu se ukládá zvlášť.
+    // Zakládá se i tehdy, když poptávkový dotaz nenašel žádnou poptávku
+    // (dřív pro Google/Huawei/Ostatní chyběl úplně).
+    if (checkpointCandidate && (checkpointCandidate.url || checkpointCandidate.date)) {
+      await updateScrapeCheckpoint(brand, 'poptavka', checkpointCandidate.url, checkpointCandidate.date);
     }
 
-    totalDemands += actualDemands.length;
-    totalSavedDemands += demandSavedCount;
-
     pushRuntimeLog(
-      `  Výsledek pro ${brand}: Nabídky=${offerResult.ads.length} (uloženo: ${offerResult.savedAdsCount}), ` +
-      `Poptávky=${actualDemands.length} (uloženo: ${demandSavedCount})`,
+      `  Výsledek pro ${brand}: Nabídky=${summary.nabidkaCount - brandBefore.nabidkaCount} ` +
+      `(nové: ${summary.savedNabidkaCount - brandBefore.savedNabidkaCount}, aktualizované: ${summary.updatedNabidkaCount - brandBefore.updatedNabidkaCount}), ` +
+      `Poptávky=${summary.poptavkaCount - brandBefore.poptavkaCount} ` +
+      `(nové: ${summary.savedPoptavkaCount - brandBefore.savedPoptavkaCount}, aktualizované: ${summary.updatedPoptavkaCount - brandBefore.updatedPoptavkaCount})`,
       'success'
     );
   }
 
-  const totalSaved = totalSavedOffers + totalSavedDemands;
-  const message = totalDemands === 0
-    ? `Scrapování dokončeno! Načteno ${totalOffers} nabídek. Žádné poptávky nenalezeny - zkuste jiná klíčová slova.`
-    : `Scrapování dokončeno! Načteno ${totalOffers} nabídek a ${totalDemands} poptávek; do DB uloženo ${totalSaved} inzerátů.`;
+  const totalLoaded = summary.nabidkaCount + summary.poptavkaCount;
+  const totalInserted = summary.savedNabidkaCount + summary.savedPoptavkaCount;
+  const totalUpdated = summary.updatedNabidkaCount + summary.updatedPoptavkaCount;
+  const message =
+    `Scrapování dokončeno! Načteno ${summary.nabidkaCount} nabídek a ${summary.poptavkaCount} poptávek ` +
+    `(celkem ${totalLoaded} unikátních); do DB nově uloženo ${totalInserted}, aktualizováno ${totalUpdated}, ` +
+    `duplicit přeskočeno ${summary.skippedDuplicateCount}.`;
 
-  return {
-    message,
-    data: {
-      nabidkaCount: totalOffers,
-      poptavkaCount: totalDemands,
-      savedNabidkaCount: totalSavedOffers,
-      savedPoptavkaCount: totalSavedDemands,
-    },
-  };
+  return { message, data: summary };
 };
 
 /**
  * Scrapuje jednu stránku s inzeráty
  */
+export interface ScrapeUrlInternalOptions {
+  /** Sdílená množina URL napříč během pro dedupe. */
+  seenUrls?: Set<string>;
+  /** false = checkpoint aktualizuje volající (jednou za značku+typ). */
+  updateCheckpoint?: boolean;
+}
+
+const emptyTypeCounts = (): Record<AdType, number> => ({ nabidka: 0, poptavka: 0 });
+
 export const scrapeUrl = async (
   url: string,
   brand: string,
   adType: string,
   selectors: any,
-  options?: ScrapingOptions
+  options?: ScrapingOptions,
+  internal?: ScrapeUrlInternalOptions
 ): Promise<ScrapingResult> => {
+  const searchType: AdType = adType === 'poptavka' ? 'poptavka' : 'nabidka';
   const twoMonthsAgo = new Date();
   twoMonthsAgo.setMonth(twoMonthsAgo.getMonth() - 2);
 
   const scrapedAds: any[] = [];
-  let savedAdsCount = 0;
+  const insertedByType = emptyTypeCounts();
+  const updatedByType = emptyTypeCounts();
+  const loadedByType = emptyTypeCounts();
+  let skippedDuplicateCount = 0;
+  const seenUrls = internal?.seenUrls ?? new Set<string>();
+
+  const finish = (checkpointCandidate: { url: string | null; date: string | null } | null): ScrapingResult => ({
+    ads: scrapedAds,
+    savedAdsCount: insertedByType.nabidka + insertedByType.poptavka,
+    updatedAdsCount: updatedByType.nabidka + updatedByType.poptavka,
+    skippedDuplicateCount,
+    insertedByType,
+    updatedByType,
+    loadedByType,
+    checkpointCandidate,
+  });
+
+  const recordOutcome = (finalType: AdType, outcome: string) => {
+    loadedByType[finalType] += 1;
+    if (outcome === 'updated') updatedByType[finalType] += 1;
+    else insertedByType[finalType] += 1;
+  };
+
   let currentPageUrl = url;
   let hasNextPage = true;
   let pagesScraped = 0;
@@ -166,28 +227,39 @@ export const scrapeUrl = async (
   if (process.env.MOCK_SCRAPE === '1') {
     for (let i = 0; i < Math.min(maxAdsPerTypePerBrand, 3); i++) {
       const mockUrl = `https://mock.local/${adType}/${brand.toLowerCase()}/${i + 1}`;
+      if (seenUrls.has(mockUrl)) {
+        skippedDuplicateCount += 1;
+        continue;
+      }
+      seenUrls.add(mockUrl);
       const ad = {
-        id: mockUrl,  // Použít URL jako ID
-        title: `${brand} test ${adType} ${i + 1}`,
+        id: mockUrl,
+        title: searchType === 'poptavka' ? `Koupím ${brand} test ${i + 1}` : `${brand} test nabídka ${i + 1}`,
         price: `${2000 + (i * 100)} Kč`,
         link: mockUrl,
         date_posted: 'Dnes',
         brand,
-        ad_type: adType,
+        ad_type: searchType,
         scraped_at: new Date().toISOString(),
         description: `Testovací inzerát ${adType}`,
         location: 'Praha',
       };
-      const wasSaved = await saveAd(ad);
-      if (wasSaved) savedAdsCount += 1;
+      const outcome = await saveAd(ad);
+      recordOutcome(searchType, outcome);
       scrapedAds.push(ad);
     }
 
     pushRuntimeLog(`MOCK režim: vytvořeno ${scrapedAds.length} inzerátů pro ${brand} (${adType}).`, 'system');
-    return { ads: scrapedAds, savedAdsCount };
+    return finish(scrapedAds[0] ? { url: scrapedAds[0].link, date: 'Dnes' } : null);
   }
 
   pushRuntimeLog(`Spouštím scrapování pro ${brand} (${adType}) na ${url}`, 'system');
+
+  // Staré / už viděné inzeráty se přeskakují; ukončení až po sérii za sebou
+  // (TOP inzeráty a relevance řazení poptávek můžou starý inzerát dát dopředu,
+  // dřív to ukončilo celý scrape a checkpoint vůbec nevznikl).
+  let consecutiveStale = 0;
+  const MAX_CONSECUTIVE_STALE = 20;
 
   while (scrapedAds.length < maxAdsPerTypePerBrand && hasNextPage && pagesScraped < 50) {
     pushRuntimeLog(`Scrapuji stránku: ${currentPageUrl}`);
@@ -209,21 +281,14 @@ export const scrapeUrl = async (
       for (const element of items.get()) {
         const adDateStr = $(element).find(selectors.date).text().trim();
         const adDate = parseDate(adDateStr);
-
-        if (adDate && adDate < twoMonthsAgo) {
-          pushRuntimeLog(`Nalezen inzerát starší než 2 měsíce (${adDateStr}). Ukončuji.`, 'system');
-          shouldStop = true;
-          break;
-        }
-
-        if (stopOnKnownAd && checkpointDate && adDate && adDate <= checkpointDate) {
-          pushRuntimeLog(`Narazili jsme na inzerát starší nebo stejný jako checkpoint (${adDateStr}). Inkrementální scraping končí.`, 'system');
-          shouldStop = true;
-          break;
-        }
-
         const link = $(element).find(selectors.link).attr('href');
         const fullLink = link && !link.startsWith('http') ? `${baseUrl}${link}` : link;
+
+        // Checkpoint kandidát = první inzerát výpisu, i kdyby se přeskočil.
+        if (!latestSeenUrl && fullLink) {
+          latestSeenUrl = fullLink;
+          latestSeenDate = adDateStr || null;
+        }
 
         if (stopOnKnownAd && fullLink && checkpoint?.lastSeenUrl && fullLink === checkpoint.lastSeenUrl) {
           pushRuntimeLog(`Dosažen uložený checkpoint URL pro ${brand}. Inkrementální scraping končí.`, 'system');
@@ -231,20 +296,32 @@ export const scrapeUrl = async (
           break;
         }
 
-        if (!latestSeenUrl && fullLink) {
-          latestSeenUrl = fullLink;
-          latestSeenDate = adDateStr || null;
+        const isStale =
+          (adDate !== null && adDate < twoMonthsAgo) ||
+          (stopOnKnownAd && checkpointDate !== null && adDate !== null && adDate <= checkpointDate);
+        if (isStale) {
+          consecutiveStale += 1;
+          if (consecutiveStale >= MAX_CONSECUTIVE_STALE) {
+            pushRuntimeLog(`Série ${MAX_CONSECUTIVE_STALE} starých/známých inzerátů (${adDateStr}). Ukončuji.`, 'system');
+            shouldStop = true;
+            break;
+          }
+          continue;
         }
+        consecutiveStale = 0;
+
+        if (fullLink && seenUrls.has(fullLink)) {
+          skippedDuplicateCount += 1;
+          continue;
+        }
+        if (fullLink) seenUrls.add(fullLink);
 
         const adTitle = $(element).find(selectors.title).text().trim();
         const adDescription = $(element).find(selectors.description).text().trim();
 
-        const finalAdType = adType === 'nabidka' ? 'nabidka' : detectAdType(adTitle, adDescription);
-
-        // Extrakce skutečné značky z titulku (důležité pro kategorii "Ostatní")
+        // Typ podle obsahu, ne podle dotazu (audit 2026-12-21).
+        const finalAdType = classifyAdType(adTitle, adDescription, searchType);
         const extractedBrand = extractBrandFromTitle(adTitle);
-
-        // Použít URL jako ID pro konzistenci s databází
         const adId = fullLink || randomUUID();
 
         const ad = {
@@ -253,22 +330,21 @@ export const scrapeUrl = async (
           price: $(element).find(selectors.price).text().trim(),
           link: fullLink,
           date_posted: adDateStr,
-          posted_at: adDate ? adDate.toISOString() : undefined, // ISO formát pro Postgres TIMESTAMPTZ
-          brand: extractedBrand,  // Použít extrahovanou značku
+          posted_at: adDate ? adDate.toISOString() : undefined,
+          brand: extractedBrand,
           ad_type: finalAdType,
           scraped_at: new Date().toISOString(),
           description: adDescription,
-          location: $(element).find(selectors.location).text().trim(),
-          image_url: $(element).find(selectors.image).attr('src') || '', // Přidáno pro úplnost
+          location: normalizeLocation($(element).find(selectors.location).text().trim()),
+          image_url: extractImageUrl($, element, selectors, baseUrl),
         };
 
         try {
-          const wasSaved = await saveAd(ad);
-          if (wasSaved) {
-            savedAdsCount += 1;
-          }
+          const outcome = await saveAd(ad);
+          recordOutcome(finalAdType, outcome);
         } catch (err) {
           console.error(`Failed to save ad ${ad.title}:`, err);
+          loadedByType[finalAdType] += 1;
         }
 
         scrapedAds.push(ad);
@@ -295,13 +371,44 @@ export const scrapeUrl = async (
     }
   }
 
-  // Update checkpointu
-  if (latestSeenUrl || latestSeenDate) {
+  const checkpointCandidate =
+    latestSeenUrl || latestSeenDate ? { url: latestSeenUrl, date: latestSeenDate } : null;
+  if (checkpointCandidate && internal?.updateCheckpoint !== false) {
     await updateScrapeCheckpoint(brand, adType, latestSeenUrl, latestSeenDate);
   }
 
-  pushRuntimeLog(`Úspěšně načteno ${scrapedAds.length} inzerátů (${savedAdsCount} nových v DB).`, 'success');
-  return { ads: scrapedAds, savedAdsCount };
+  const inserted = insertedByType.nabidka + insertedByType.poptavka;
+  const updated = updatedByType.nabidka + updatedByType.poptavka;
+  pushRuntimeLog(
+    `Úspěšně načteno ${scrapedAds.length} unikátních inzerátů (${inserted} nových, ${updated} aktualizovaných, ${skippedDuplicateCount} duplicit).`,
+    'success'
+  );
+  return finish(checkpointCandidate);
+};
+
+/**
+ * URL náhledu z výpisu. Selektor může mířit na <img> i na obalový prvek
+ * (.obrazek) — dřív se četl jen src selektoru a image_url bylo vždy prázdné.
+ */
+export const extractImageUrl = ($: any, element: any, selectors: any, baseUrl: string): string => {
+  const candidates: Array<string | undefined> = [];
+  if (selectors?.image) {
+    const $img = $(element).find(selectors.image).first();
+    candidates.push($img.attr('src'), $img.attr('data-src'), $img.find('img').first().attr('src'), $img.find('img').first().attr('data-src'));
+  }
+  const $anyImg = $(element).find('img').first();
+  candidates.push($anyImg.attr('src'), $anyImg.attr('data-src'));
+
+  for (const candidate of candidates) {
+    const src = (candidate || '').trim();
+    if (!src || src.startsWith('data:')) continue;
+    try {
+      return new URL(src, baseUrl).href;
+    } catch {
+      continue;
+    }
+  }
+  return '';
 };
 
 // ========================================
@@ -349,15 +456,13 @@ const getBazosBrandUrls = (
   const demandKeywords = ['koupim', 'shanim', 'hledam'];
   const urls: string[] = [];
 
+  // Jen první stránka na klíčové slovo — další stránky prochází scrapeUrl
+  // přes odkaz „Další“. Dřív se každá stránka spouštěla jako samostatný
+  // scrape (18 běhů na značku), což přepisovalo checkpoint a nafukovalo počty.
   for (const keyword of demandKeywords) {
-    const baseSearchUrl = `https://mobil.bazos.cz/${brandSegment}/?hledat=${encodeURIComponent(keyword)}&rubriky=mobil&hlokalita=&humkreis=25&cenaod=&cenado=&Submit=Hledat&order=&crp=&kitx=ano`;
-    urls.push(baseSearchUrl);
-
-    for (let page = 20; page <= 100; page += 20) {
-      urls.push(
-        `https://mobil.bazos.cz/${brandSegment}/${page}/?hledat=${encodeURIComponent(keyword)}&rubriky=mobil&hlokalita=&humkreis=25&cenaod=&cenado=&Submit=Hledat&order=&crp=&kitx=ano`
-      );
-    }
+    urls.push(
+      `https://mobil.bazos.cz/${brandSegment}/?hledat=${encodeURIComponent(keyword)}&rubriky=mobil&hlokalita=&humkreis=25&cenaod=&cenado=&Submit=Hledat&order=&crp=&kitx=ano`
+    );
   }
 
   return urls;
@@ -371,44 +476,6 @@ const buildBazosPageUrls = (baseUrl: string): string[] => {
   }
 
   return urls;
-};
-
-const detectAdType = (title: string, description: string): 'nabidka' | 'poptavka' => {
-  // Normalizovat text - odstranit diakritiku pro lepší porovnávání
-  const text = (title + ' ' + description).toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '');
-
-  // Klíčová slova pro poptávky (koupě) - bez diakritiky
-  const demandKeywords = [
-    'koupim', 'hledam', 'shanim',
-    'chci koupit', 'chci kupit', 'poptavam',
-    'zajem o koupi', 'mate na prodej', 'hledam ke koupi',
-  ];
-
-  // Klíčová slova pro nabídky (prodej) - bez diakritiky
-  const offerKeywords = [
-    'prodam', 'nabizim', 'na prodej',
-    'prodavam', 'k dispozici', 'skladem',
-    'ihned k odberu', 'ihned k prevzeti',
-  ];
-
-  let demandScore = 0;
-  let offerScore = 0;
-
-  for (const keyword of demandKeywords) {
-    if (text.includes(keyword)) demandScore++;
-  }
-
-  for (const keyword of offerKeywords) {
-    if (text.includes(keyword)) offerScore++;
-  }
-
-  // Pokud má poptávka vyšší skóre, je to poptávka
-  if (demandScore > offerScore) return 'poptavka';
-
-  // Pokud má nabídka vyšší nebo stejné skóre, je to nabídka (výchozí)
-  return 'nabidka';
 };
 
 /**
@@ -432,9 +499,9 @@ export const extractBrandFromTitle = (title: string): string => {
     { pattern: /\bulefone\b/i, brand: 'Ulefone' },
     { pattern: /\bdoogee\b/i, brand: 'Doogee' },
     { pattern: /\brealme\b/i, brand: 'Realme' },
-    { pattern: /\bxiaomi\b/i, brand: 'Xiaomi' },
+    { pattern: /\bxiaomi\b|\bredmi\b|\bpoco\b/i, brand: 'Xiaomi' },
     { pattern: /\bhuawei\b/i, brand: 'Huawei' },
-    { pattern: /\bsamsung\b/i, brand: 'Samsung' },
+    { pattern: /\bsamsung\b|\bgalaxy\b/i, brand: 'Samsung' },
     { pattern: /\bapple\b|\biphone\b/i, brand: 'Apple' },
     { pattern: /\bgoogle\b|\bpixel\b/i, brand: 'Google' },
     { pattern: /\bmotorola\b|\bmoto\b/i, brand: 'Motorola' },

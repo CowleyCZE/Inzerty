@@ -35,7 +35,7 @@ describe('Ads Repository', () => {
 
   it('procentuálně uloží inzerát a načte ho zpět', async () => {
     const saved = await saveAd(mockAd);
-    expect(saved).toBe(true);
+    expect(saved).toBe('inserted');
 
     const ads = await getAllAds();
     expect(ads.length).toBe(1);
@@ -91,5 +91,37 @@ describe('Ads Repository', () => {
     await deleteAllAds();
     const count = await getAdsCount();
     expect(count).toBe(0);
+  });
+
+  it('placeholder cena se uloží bez číselné hodnoty, text zůstává', async () => {
+    await saveAd({ ...mockAd, id: 'ph-1', url: 'https://example.com/ph-1', price: '1 Kč' });
+    await saveAd({ ...mockAd, id: 'ph-2', url: 'https://example.com/ph-2', price: '111 111 Kč' });
+    const a = await getAdById('ph-1');
+    const b = await getAdById('ph-2');
+    expect(a?.price).toBe('1 Kč');
+    expect(a?.price_value).toBeNull();
+    expect(b?.price_value).toBeNull();
+  });
+
+  it('lokalita slepená s PSČ se při uložení normalizuje', async () => {
+    await saveAd({ ...mockAd, location: 'Praha 6160 00' });
+    const ad = await getAdById(mockAd.id);
+    expect(ad?.location).toBe('Praha 6, 160 00');
+  });
+
+  it('opakované uložení aktualizuje záznam včetně typu a obrázku', async () => {
+    await saveAd({ ...mockAd, ad_type: 'poptavka', image_url: '' });
+    const outcome = await saveAd({
+      ...mockAd,
+      ad_type: 'nabidka',
+      price: '2 000 Kč',
+      image_url: 'https://example.com/img.jpg',
+    });
+    expect(outcome).toBe('updated');
+    const ad = await getAdById(mockAd.id);
+    expect(ad?.ad_type).toBe('nabidka');
+    expect(ad?.price_value).toBe(2000);
+    expect(ad?.image_url).toBe('https://example.com/img.jpg');
+    expect(await getAdsCount()).toBe(1);
   });
 });

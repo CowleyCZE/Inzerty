@@ -142,7 +142,7 @@ const confirmArg = {
 
 const DEFAULT_SELECTORS = {
   item: '.inzeraty.inzeratyflex', title: '.nadpis', price: '.inzeratycena',
-  date: '.velikost10', link: '.nadpis a', description: '.popis', location: '.inzeratylok',
+  date: '.velikost10', link: '.nadpis a', description: '.popis', location: '.inzeratylok', image: '.obrazek',
 };
 
 const startJobTool = async (

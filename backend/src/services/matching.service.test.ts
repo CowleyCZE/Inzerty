@@ -206,4 +206,83 @@ describe('Matching Service', () => {
     expect(priceTrustScore(32000, 20000)).toBe(20); // 60 % odchylka
   });
 
+
+  it('nespojí Samsung S23 s poptávkou na S Ultra (audit)', async () => {
+    vi.mocked(database.getAllAdsByType).mockImplementation((async (type: string) => {
+      if (type === 'nabidka') return [{
+        id: 'o1', brand: 'Samsung', url: 'url1', price: '5 200 Kč',
+        title: 'Samsung Samsung S23 8/128GB - pěkný stav', description: 'Pěkný stav',
+        date_posted: new Date().toISOString(), model_ai: 'Galaxy S23',
+      }];
+      if (type === 'poptavka') return [{
+        id: 'd1', brand: 'Samsung', url: 'url2', price: '7 000 Kč',
+        title: 'Koupím samsung S ultra, v top stavu', description: 'Hledám Ultru',
+        date_posted: new Date().toISOString(), model_ai: 'Galaxy S Ultra',
+      }];
+      return [];
+    }) as any);
+
+    const result = await findMatches({ comparisonMethod: 'local-keyword' });
+    expect(result.data.length).toBe(0);
+  });
+
+  it('placeholder ceny do porovnání nevstupují', async () => {
+    vi.mocked(database.getAllAdsByType).mockImplementation((async (type: string) => {
+      if (type === 'nabidka') return [{
+        id: 'o1', brand: 'Apple', url: 'url1', price: '1 Kč',
+        title: 'iPhone 13 Pro 128GB', description: 'ČTI POPISEK',
+        date_posted: new Date().toISOString(), model_ai: 'iPhone 13 Pro',
+      }];
+      if (type === 'poptavka') return [{
+        id: 'd1', brand: 'Apple', url: 'url2', price: '111 111 Kč',
+        title: 'Koupím iPhone 13 Pro', description: 'Hledám',
+        date_posted: new Date().toISOString(), model_ai: 'iPhone 13 Pro',
+      }];
+      return [];
+    }) as any);
+
+    const result = await findMatches({ comparisonMethod: 'local-keyword' });
+    expect(result.data.length).toBe(0);
+  });
+
+  it('příslušenství se s poptávkou na telefon nespojí', async () => {
+    vi.mocked(database.getAllAdsByType).mockImplementation((async (type: string) => {
+      if (type === 'nabidka') return [{
+        id: 'o1', brand: 'Xiaomi', url: 'url1', price: '150 Kč',
+        title: 'Tvrzené sklo pro telefon Xiaomi RedMi 9T', description: 'Nové sklo',
+        date_posted: new Date().toISOString(), model_ai: 'Redmi 9T',
+      }];
+      if (type === 'poptavka') return [{
+        id: 'd1', brand: 'Xiaomi', url: 'url2', price: '2 000 Kč',
+        title: 'Koupím Xiaomi Redmi 9T', description: 'Hledám telefon',
+        date_posted: new Date().toISOString(), model_ai: 'Redmi 9T',
+      }];
+      return [];
+    }) as any);
+
+    const result = await findMatches({ comparisonMethod: 'local-keyword' });
+    expect(result.data.length).toBe(0);
+  });
+
+  it('similarity není uměle 100 bez embeddingů', async () => {
+    vi.mocked((await import('../utils/index.js')).ollamaManager.checkStatus).mockResolvedValue(true);
+    vi.mocked(database.getAllAdsByType).mockImplementation((async (type: string) => {
+      if (type === 'nabidka') return [{
+        id: 'o1', brand: 'Apple', url: 'url1', price: '10000',
+        title: 'iPhone 13 Pro 128GB graphite záruka', description: 'Super stav',
+        date_posted: new Date().toISOString(), model_ai: 'iPhone 13 Pro 128GB',
+      }];
+      if (type === 'poptavka') return [{
+        id: 'd1', brand: 'Apple', url: 'url2', price: '15000',
+        title: 'Koupím iPhone 13 Pro', description: 'Rychlé jednání',
+        date_posted: new Date().toISOString(), model_ai: 'iPhone 13 Pro',
+      }];
+      return [];
+    }) as any);
+
+    const result = await findMatches({ comparisonMethod: 'ollama' });
+    expect(result.data.length).toBe(1);
+    expect(result.data[0]?.similarityScore).toBeLessThan(100);
+    expect(result.data[0]?.similarityScore).toBeGreaterThan(0);
+  });
 });

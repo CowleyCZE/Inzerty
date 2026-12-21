@@ -4,6 +4,7 @@
  */
 import { queryAll, queryOne } from '../utils/index.js';
 import { usingPostgres } from '../database/connection.js';
+import { normalizeLocation, parseRealisticPrice } from '../utils/ad-classification.js';
 
 const ph = (i: number): string => (usingPostgres() ? `$${i}` : '?');
 
@@ -36,14 +37,25 @@ export const listAds = async (f: AdsFilter): Promise<{ ads: any[]; total: number
     `SELECT id, title, price, price_value, location, description, date_posted, url, image_url, ad_type, brand, scraped_at, source, external_id FROM ads ${whereSql} ORDER BY ${order} LIMIT ${ph(params.length + 1)} OFFSET ${ph(params.length + 2)}`,
     [...params, f.limit, f.offset],
   );
+  // Stará data: lokalita slepená s PSČ a placeholder ceny se normalizují při čtení.
+  for (const ad of ads) {
+    if (ad.location) ad.location = normalizeLocation(ad.location);
+    ad.price_value = parseRealisticPrice(ad.price_value ?? ad.price);
+  }
   return { ads, total: Number(totalRow?.c || 0) };
 };
 
-export const getAd = async (idOrUrl: string): Promise<any | null> =>
-  queryOne<any>(
+export const getAd = async (idOrUrl: string): Promise<any | null> => {
+  const ad = await queryOne<any>(
     'SELECT * FROM ads WHERE id = ? OR url = ? LIMIT 1', [idOrUrl, idOrUrl],
     'SELECT * FROM ads WHERE id = $1 OR url = $1 LIMIT 1', [idOrUrl],
   );
+  if (ad) {
+    if (ad.location) ad.location = normalizeLocation(ad.location);
+    ad.price_value = parseRealisticPrice(ad.price_value ?? ad.price);
+  }
+  return ad;
+};
 
 export interface MatchesFilter {
   brand?: string | undefined; search?: string | undefined; minProfit?: number | undefined; hideResolved?: boolean | undefined;
@@ -90,10 +102,10 @@ const shapeMatch = (row: any) => ({
   matchKey: row.match_key,
   similarityScore: row.similarity_score,
   isAiMatch: !!row.is_ai_match,
-  arbitrageScore: Number(row.arbitrage_score || 0),
+  arbitrageScore: Math.max(0, (parseRealisticPrice(row.demand_price_value ?? row.demand_price) ?? 0) - (parseRealisticPrice(row.offer_price_value ?? row.offer_price) ?? 0)),
   expectedNetProfit: Math.max(0, Math.round(Number(row.arbitrage_score || 0) - 400)),
-  offer: { id: row.offer_id, title: row.offer_title, price: row.offer_price, priceValue: row.offer_price_value, location: row.offer_location, url: row.offer_url, brand: row.offer_brand, imageUrl: row.offer_image },
-  demand: { id: row.demand_id, title: row.demand_title, price: row.demand_price, priceValue: row.demand_price_value, location: row.demand_location, url: row.demand_url, brand: row.demand_brand },
+  offer: { id: row.offer_id, title: row.offer_title, price: row.offer_price, priceValue: parseRealisticPrice(row.offer_price_value ?? row.offer_price), location: normalizeLocation(row.offer_location), url: row.offer_url, brand: row.offer_brand, imageUrl: row.offer_image },
+  demand: { id: row.demand_id, title: row.demand_title, price: row.demand_price, priceValue: parseRealisticPrice(row.demand_price_value ?? row.demand_price), location: normalizeLocation(row.demand_location), url: row.demand_url, brand: row.demand_brand },
   meta: { status: row.meta_status || 'new', priority: row.meta_priority || 'medium', resolved: !!row.meta_resolved, note: row.meta_note || '' },
   createdAt: row.created_at,
 });

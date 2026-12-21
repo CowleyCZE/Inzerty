@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { scrapeAllBrands } from './scraping.service.js';
+import { scrapeAllBrands, scrapeUrl, extractImageUrl } from './scraping.service.js';
 import * as database from '../database.js';
+import * as cheerio from 'cheerio';
 
 vi.mock('../database.js', () => ({
   saveAd: vi.fn(),
@@ -13,54 +14,125 @@ vi.mock('../utils/logger.js', () => ({
   pushRuntimeLog: vi.fn(),
 }));
 
+const SELECTORS = {
+  item: '.inzeraty.inzeratyflex', title: '.nadpis', price: '.inzeratycena',
+  date: '.velikost10', link: '.nadpis a', description: '.popis',
+  location: '.inzeratylok', image: '.obrazek',
+};
+
 describe('Scraping Service', () => {
   const originalEnv = process.env;
 
   beforeEach(() => {
     vi.clearAllMocks();
     process.env = { ...originalEnv, MOCK_SCRAPE: '1' };
+    vi.mocked(database.saveAd).mockResolvedValue('inserted');
+    vi.mocked(database.getScrapeCheckpoint).mockResolvedValue(null);
   });
 
   afterEach(() => {
     process.env = originalEnv;
+    vi.unstubAllGlobals();
   });
 
-  it('scrapes all specified brands and returns correct summary', async () => {
-    // saveAd always "succeeds" for the mock
-    vi.mocked(database.saveAd).mockResolvedValue(true);
-
+  it('počítadla odpovídají unikátním inzerátům (dedupe napříč dotazy)', async () => {
     const result = await scrapeAllBrands(
-      {}, // selectors, don't matter with MOCK_SCRAPE
+      SELECTORS,
       { stopOnKnownAd: false, maxAdsPerTypePerBrand: 2 },
       ['Apple', 'Samsung']
     );
 
-    // 2 brands * 2 maxAds = 4 nabidkas, 4 poptavkas -> wait, poptavkas are searched three times (koupím, sháním, hledám)
-    // Actually, in the code for poptávka it runs demandUrls loop (3 keywords)
-    // each keyword triggers scrapeUrl which generates maxAds
-    
-    expect(result.data.nabidkaCount).toBeGreaterThan(0);
-    expect(result.data.poptavkaCount).toBeGreaterThan(0);
-    expect(result.data.savedNabidkaCount).toBeGreaterThan(0);
-    expect(result.data.savedPoptavkaCount).toBeGreaterThan(0);
+    // 2 značky × 2 nabídky; poptávky: 3 klíčová slova, ale stejné mock URL
+    // se deduplikují na 2 na značku.
+    expect(result.data.nabidkaCount).toBe(4);
+    expect(result.data.poptavkaCount).toBe(4);
+    expect(result.data.savedNabidkaCount).toBe(4);
+    expect(result.data.savedPoptavkaCount).toBe(4);
+    expect(result.data.updatedNabidkaCount).toBe(0);
+    expect(result.data.skippedDuplicateCount).toBeGreaterThan(0);
+    expect(result.message).toContain('4 nabídek a 4 poptávek');
   });
 
   it('respects maxAdsPerTypePerBrand limit in mock mode', async () => {
-    vi.mocked(database.saveAd).mockResolvedValue(true);
-
     const result = await scrapeAllBrands(
-      {},
+      SELECTORS,
       { stopOnKnownAd: false, maxAdsPerTypePerBrand: 1 },
       ['Google']
     );
-
-    // Google: 1 nabidka
-    // Poptavky: 3 url loops -> 1 ad per loop = 3 total. Wait, duplicates are filtered by URL
-    // MOCK_SCRAPE generates specific URLs loop based `Math.min(maxAdsPerTypePerBrand, 3)`
-    // Since max=1, it generates 1 ad per call. 
-    // They might be filtered out as duplicates if url is identical.
-    
-    // Let's just verify it returns something
     expect(result.data.nabidkaCount).toBe(1);
+    expect(result.data.poptavkaCount).toBe(1);
+  });
+
+  it('aktualizované záznamy se počítají zvlášť od nových', async () => {
+    vi.mocked(database.saveAd).mockResolvedValue('updated');
+    const result = await scrapeAllBrands(
+      SELECTORS,
+      { stopOnKnownAd: false, maxAdsPerTypePerBrand: 1 },
+      ['Google']
+    );
+    expect(result.data.savedNabidkaCount).toBe(0);
+    expect(result.data.updatedNabidkaCount).toBe(1);
+    expect(result.data.updatedPoptavkaCount).toBe(1);
+  });
+
+  it('parsuje výpis: obrázek z obalu, lokalita s PSČ, typ podle obsahu', async () => {
+    process.env = { ...originalEnv };
+    delete process.env.MOCK_SCRAPE;
+
+    const today = new Date();
+    const dateStr = `- [${today.getDate()}.${today.getMonth() + 1}. ${today.getFullYear()}]`;
+    const html = `
+      <div class="inzeraty inzeratyflex">
+        <div class="obrazek"><img src="/img/nokia1662.jpg"></div>
+        <h2 class="nadpis"><a href="/inzerat/1/nokia-1662.php">Nokia 1662 Classic funkční</a></h2>
+        <div class="popis">Plně funkční, baterie drží.</div>
+        <div class="inzeratycena">399 Kč</div>
+        <div class="inzeratylok">Praha 6160 00</div>
+        <div class="velikost10">${dateStr}</div>
+      </div>
+      <div class="inzeraty inzeratyflex">
+        <div class="obrazek"><img data-src="https://mobil.bazos.cz/img/iphone.jpg"></div>
+        <h2 class="nadpis"><a href="/inzerat/2/koupim-iphone.php">Koupím iPhone 13 Pro</a></h2>
+        <div class="popis">Hledám v top stavu.</div>
+        <div class="inzeratycena">15 000 Kč</div>
+        <div class="inzeratylok">Benešov256 01</div>
+        <div class="velikost10">${dateStr}</div>
+      </div>`;
+
+    const axios = (await import('axios')).default;
+    const getSpy = vi.spyOn(axios, 'get').mockResolvedValue({ data: html } as any);
+
+    try {
+      // Poptávkový dotaz, ale první inzerát je nabídka a druhý poptávka.
+      const result = await scrapeUrl(
+        'https://mobil.bazos.cz/nokia/?hledat=koupim',
+        'Nokia',
+        'poptavka',
+        SELECTORS,
+        { stopOnKnownAd: false, maxAdsPerTypePerBrand: 50 },
+      );
+
+      expect(result.ads).toHaveLength(2);
+      expect(result.loadedByType).toEqual({ nabidka: 1, poptavka: 1 });
+      expect(result.ads[0].ad_type).toBe('nabidka');
+      expect(result.ads[0].image_url).toBe('https://mobil.bazos.cz/img/nokia1662.jpg');
+      expect(result.ads[0].location).toBe('Praha 6, 160 00');
+      expect(result.ads[1].ad_type).toBe('poptavka');
+      expect(result.ads[1].image_url).toBe('https://mobil.bazos.cz/img/iphone.jpg');
+      expect(result.ads[1].location).toBe('Benešov, 256 01');
+      expect(result.checkpointCandidate?.url).toContain('/inzerat/1/');
+    } finally {
+      getSpy.mockRestore();
+    }
+  });
+
+  it('extractImageUrl zvládne img i obal a ignoruje data URI', () => {
+    const $ = cheerio.load(
+      '<div class="inzeraty"><span class="obrazek"><img src="data:image/gif;base64,xx"></span></div>' +
+      '<div class="inzeraty"><img class="obrazek" src="/a.jpg"></div>'
+    );
+    const items = $('.inzeraty').get();
+    expect(extractImageUrl($, items[0], SELECTORS, 'https://mobil.bazos.cz')).toBe('');
+    expect(extractImageUrl($, items[1], SELECTORS, 'https://mobil.bazos.cz')).toBe('https://mobil.bazos.cz/a.jpg');
   });
 });

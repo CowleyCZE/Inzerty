@@ -47,5 +47,6 @@ export const DEFAULT_CONFIG = {
     link: '.nadpis a',
     description: '.popis',
     location: '.inzeratylok',
+    image: '.obrazek',
   }
 };

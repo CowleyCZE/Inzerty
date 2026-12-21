@@ -6,6 +6,7 @@
 
 import { getSqliteDb, getPgPool, usingPostgres } from '../connection.js';
 import type { AdRow } from '../types.js';
+import { parseRealisticPrice, normalizeLocation } from '../../utils/ad-classification.js';
 
 export interface AdInput {
   id: string;
@@ -27,21 +28,27 @@ export interface AdInput {
   metadata?: Record<string, any> | undefined;
 }
 
+export type SaveAdOutcome = 'inserted' | 'updated';
+
 /**
- * Save an ad to the database
+ * Save an ad to the database. Opakované uložení stejného inzerátu záznam
+ * aktualizuje (včetně překlasifikování typu a doplnění obrázku), místo aby
+ * ho tiše ignorovalo — první (často špatná) klasifikace tak nezůstává navždy.
+ * Placeholder ceny (1 Kč, 111 111 Kč) se ukládají s price_value = null,
+ * text ceny zůstává zachovaný.
  */
-export const saveAd = async (ad: AdInput): Promise<boolean> => {
-  const rawPrice = ad.price ? parseFloat(ad.price.replace(/[^0-9,-]+/g, '').replace(',', '.')) : null;
-  const safePriceValue = rawPrice !== null && !isNaN(rawPrice) ? rawPrice : null;
+export const saveAd = async (ad: AdInput): Promise<SaveAdOutcome> => {
+  const safePriceValue = parseRealisticPrice(ad.price);
 
   const source = ad.source || 'bazos_cz';
   const externalId = ad.external_id || ad.id;
-  
+  const location = ad.location ? normalizeLocation(ad.location) : null;
+
   // Zvýšená opatrnost pro PostgreSQL TIMESTAMPTZ
   // Pokud posted_at není platné datum, použijeme scraped_at jako fallback pro Postgres
   let postedAt: string;
   const adPostedAt = (ad as any).posted_at;
-  
+
   if (adPostedAt && !isNaN(Date.parse(adPostedAt))) {
     postedAt = new Date(adPostedAt).toISOString();
   } else if (ad.date_posted && !isNaN(Date.parse(ad.date_posted))) {
@@ -51,76 +58,87 @@ export const saveAd = async (ad: AdInput): Promise<boolean> => {
   }
 
   // Zajistit že i scraped_at je validní
-  const scrapedAt = ad.scraped_at && !isNaN(Date.parse(ad.scraped_at)) 
-    ? new Date(ad.scraped_at).toISOString() 
+  const scrapedAt = ad.scraped_at && !isNaN(Date.parse(ad.scraped_at))
+    ? new Date(ad.scraped_at).toISOString()
     : new Date().toISOString();
 
   const sellerInfo = ad.seller ? JSON.stringify(ad.seller) : null;
   const metadata = ad.metadata ? JSON.stringify(ad.metadata) : null;
+  const params = [
+    ad.id,
+    ad.title,
+    ad.price,
+    safePriceValue,
+    location,
+    ad.description || null,
+    ad.date_posted,
+    ad.link || ad.url,
+    ad.image_url || '',
+    ad.ad_type,
+    ad.brand,
+    scrapedAt,
+    '',
+    null,
+    source,
+    externalId,
+    postedAt,
+    sellerInfo,
+    metadata,
+  ];
 
   if (usingPostgres()) {
     const pool = getPgPool();
-    const result = await pool.query(
+    const existing = await pool.query('SELECT id FROM ads WHERE id = $1', [ad.id]);
+    await pool.query(
       `INSERT INTO ads (id, title, price, price_value, location, description, date_posted, url, image_url, ad_type, brand, scraped_at, model_ai, embedding, source, external_id, posted_at, seller_info, metadata)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
        ON CONFLICT (id) DO UPDATE SET
+         title = EXCLUDED.title,
+         price = EXCLUDED.price,
+         price_value = EXCLUDED.price_value,
+         location = EXCLUDED.location,
+         description = EXCLUDED.description,
+         date_posted = EXCLUDED.date_posted,
+         url = EXCLUDED.url,
+         image_url = CASE WHEN EXCLUDED.image_url <> '' THEN EXCLUDED.image_url ELSE ads.image_url END,
+         ad_type = EXCLUDED.ad_type,
+         brand = EXCLUDED.brand,
+         scraped_at = EXCLUDED.scraped_at,
          source = EXCLUDED.source,
-         seller_info = EXCLUDED.seller_info,
-         metadata = EXCLUDED.metadata,
-         scraped_at = EXCLUDED.scraped_at
-       RETURNING id`,
-      [
-        ad.id,
-        ad.title,
-        ad.price,
-        safePriceValue,
-        ad.location || null,
-        ad.description || null,
-        ad.date_posted,
-        ad.link || ad.url,
-        ad.image_url || '',
-        ad.ad_type,
-        ad.brand,
-        scrapedAt,
-        '',
-        null,
-        source,
-        externalId,
-        postedAt,
-        sellerInfo,
-        metadata,
-      ],
+         external_id = EXCLUDED.external_id,
+         posted_at = EXCLUDED.posted_at,
+         seller_info = COALESCE(EXCLUDED.seller_info, ads.seller_info),
+         metadata = COALESCE(EXCLUDED.metadata, ads.metadata)`,
+      params,
     );
-    return result.rowCount > 0;
+    return existing.rows.length > 0 ? 'updated' : 'inserted';
   }
 
   const db = await getSqliteDb();
-  const result = await db.run(
-    `INSERT OR IGNORE INTO ads (id, title, price, price_value, location, description, date_posted, url, image_url, ad_type, brand, scraped_at, model_ai, embedding, source, external_id, posted_at, seller_info, metadata)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [
-      ad.id,
-      ad.title,
-      ad.price,
-      safePriceValue,
-      ad.location || null,
-      ad.description || null,
-      ad.date_posted,
-      ad.link || ad.url,
-      ad.image_url || '',
-      ad.ad_type,
-      ad.brand,
-      scrapedAt,
-      '',
-      null,
-      source,
-      externalId,
-      postedAt,
-      sellerInfo,
-      metadata,
-    ],
+  const existing = await db.get<{ id: string }>('SELECT id FROM ads WHERE id = ?', [ad.id]);
+  await db.run(
+    `INSERT INTO ads (id, title, price, price_value, location, description, date_posted, url, image_url, ad_type, brand, scraped_at, model_ai, embedding, source, external_id, posted_at, seller_info, metadata)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET
+       title = excluded.title,
+       price = excluded.price,
+       price_value = excluded.price_value,
+       location = excluded.location,
+       description = excluded.description,
+       date_posted = excluded.date_posted,
+       url = excluded.url,
+       image_url = CASE WHEN excluded.image_url <> '' THEN excluded.image_url ELSE ads.image_url END,
+       ad_type = excluded.ad_type,
+       brand = excluded.brand,
+       scraped_at = excluded.scraped_at,
+       source = excluded.source,
+       external_id = excluded.external_id,
+       posted_at = excluded.posted_at,
+       seller_info = COALESCE(excluded.seller_info, ads.seller_info),
+       metadata = COALESCE(excluded.metadata, ads.metadata)`,
+    params,
   );
-  return (result.changes ?? 0) > 0;
+  return existing ? 'updated' : 'inserted';
 };
 
 /**

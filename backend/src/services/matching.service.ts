@@ -24,6 +24,12 @@ import {
 import { pushRuntimeLog } from '../utils/logger.js';
 import { ollamaManager, getAICacheKey, getCachedAIResponse, setCachedAIResponse } from '../utils/index.js';
 import axios from 'axios';
+import {
+  classifyAdType,
+  isAccessoryTitle,
+  parseRealisticPrice,
+  titlesModelCompatible,
+} from '../utils/ad-classification.js';
 
 export interface MatchResult {
   offer: any;
@@ -102,8 +108,22 @@ export const findMatches = async (
       useAI = await ollamaManager.checkStatus();
     }
 
-    const allOffers = await getAllAdsByType('nabidka');
-    const allDemands = await getAllAdsByType('poptavka');
+    const rawOffers = await getAllAdsByType('nabidka');
+    const rawDemands = await getAllAdsByType('poptavka');
+    // Stará data můžou mít typ podle dotazu, ne obsahu (audit 2026-12-21) —
+    // překlasifikovat a příslušenství do porovnání vůbec nepustit.
+    const allOffers = rawOffers.filter(
+      (ad: any) => classifyAdType(ad.title, ad.description || '', 'nabidka') === 'nabidka' && !isAccessoryTitle(ad.title)
+    );
+    const allDemands = rawDemands.filter(
+      (ad: any) => classifyAdType(ad.title, ad.description || '', 'poptavka') === 'poptavka' && !isAccessoryTitle(ad.title)
+    );
+    if (allOffers.length !== rawOffers.length || allDemands.length !== rawDemands.length) {
+      pushRuntimeLog(
+        `Vyřazeno z porovnání: nabídek ${rawOffers.length - allOffers.length}, poptávek ${rawDemands.length - allDemands.length} (špatný typ / příslušenství).`,
+        'system'
+      );
+    }
 
     pushRuntimeLog(
       `Načtená data pro porovnání: nabídky=${allOffers.length}, poptávky=${allDemands.length}`,
@@ -244,17 +264,15 @@ export const findMatches = async (
             isMatch = similarityScore >= 85 && modelMatch;
           } else if (demandAd.parsed_embedding && offerAd.parsed_embedding) {
             const sim = cosineSimilarity(demandAd.parsed_embedding, offerAd.parsed_embedding);
+            // Skutečná cosine similarity — dřív se přičítalo +15 (strop 100),
+            // takže všechny shody hlásily podobnost 100.
             similarityScore = Math.round(sim * 100);
             const modelMatch = checkModelMatch(demandModel, offerModel);
             isMatch = similarityScore >= 85 && modelMatch;
-
-            if (modelMatch && similarityScore < 100) {
-              similarityScore = Math.min(100, similarityScore + 15);
-            }
           } else {
             const modelMatch = checkModelMatch(demandModel, offerModel);
             isMatch = modelMatch;
-            similarityScore = isMatch ? 100 : 0;
+            similarityScore = Math.round(jaccardSimilarity(demandAd.title, offerAd.title) * 100);
           }
         } else {
           // Bez AI - Jaccard similarity na tokenech titulků
@@ -551,55 +569,25 @@ const checkModelMatch = (demandModel: string, offerModel: string): boolean => {
   if (!demandNorm || !offerNorm) return false;
   if (demandNorm.length < 3 || offerNorm.length < 3) return false;
 
-  // Exact match (ignoring storage)
   const stripStorage = (s: string) => s.replace(/\d{2,4}\s*gb/gi, '').replace(/\d+\s*tb/gi, '').trim();
   const demandBase = stripStorage(demandNorm);
   const offerBase = stripStorage(offerNorm);
 
   if (demandBase === offerBase) return true;
 
-  // iPhone specific matching — must match generation number AND suffix (Pro/Max/Plus)
-  const iphonePattern = /iphone\s*(\d+)\s*(pro\s*max|pro|plus|mini)?/i;
-  const demandIphone = demandNorm.match(iphonePattern);
-  const offerIphone = offerNorm.match(iphonePattern);
-  if (demandIphone && offerIphone) {
-    const demandGen = demandIphone[1];
-    const offerGen = offerIphone[1];
-    const demandSuffix = (demandIphone[2] || '').replace(/\s+/g, ' ').trim();
-    const offerSuffix = (offerIphone[2] || '').replace(/\s+/g, ' ').trim();
-    // Generation MUST match exactly (16 ≠ 17)
-    if (demandGen !== offerGen) return false;
-    // Suffix MUST match (Pro ≠ Pro Max)
-    if (demandSuffix !== offerSuffix) return false;
-    return true;
-  }
-  // One is iPhone and other is not → no match
-  if (demandIphone || offerIphone) return false;
-
-  // Samsung Galaxy specific matching
-  const galaxyPattern = /galaxy\s*(s|a|z|note|fold|flip)\s*(\d+)\s*(\+|plus|ultra|fe)?/i;
-  const demandGalaxy = demandNorm.match(galaxyPattern);
-  const offerGalaxy = offerNorm.match(galaxyPattern);
-  if (demandGalaxy && offerGalaxy) {
-    if (demandGalaxy[1]!.toLowerCase() !== offerGalaxy[1]!.toLowerCase()) return false;
-    if (demandGalaxy[2] !== offerGalaxy[2]) return false;
-    const demandSuffix = (demandGalaxy[3] || '').toLowerCase().replace('plus', '+');
-    const offerSuffix = (offerGalaxy[3] || '').toLowerCase().replace('plus', '+');
-    if (demandSuffix !== offerSuffix) return false;
-    return true;
-  }
-  if (demandGalaxy || offerGalaxy) return false;
+  // iPhone / Galaxy / Pixel podpisy včetně tvarů bez „galaxy“
+  // („Samsung S23“ vs „S Ultra“ se nesmí spojit).
+  const signatureVerdict = titlesModelCompatible(demandBase, offerBase);
+  const hasSignature = (t: string) => /iphone|galaxy|samsung|pixel|\bs\d{2}\b|\bs ultra\b/.test(t);
+  if (hasSignature(demandBase) || hasSignature(offerBase)) return signatureVerdict;
 
   // Generic model matching — extract brand+number pattern and compare strictly
   const genericPattern = /([a-z]+)\s*(\d+)\s*([a-z]*)/i;
   const demandGeneric = demandBase.match(genericPattern);
   const offerGeneric = offerBase.match(genericPattern);
   if (demandGeneric && offerGeneric) {
-    // Name must match
     if (demandGeneric[1]!.toLowerCase() !== offerGeneric[1]!.toLowerCase()) return false;
-    // Number must match
     if (demandGeneric[2] !== offerGeneric[2]) return false;
-    // Suffix must match
     if ((demandGeneric[3] || '').toLowerCase() !== (offerGeneric[3] || '').toLowerCase()) return false;
     return true;
   }
@@ -608,40 +596,11 @@ const checkModelMatch = (demandModel: string, offerModel: string): boolean => {
 };
 
 /**
- * Extract phone identity from ad title for cross-checking
+ * Modelová kontrola titulků: různé generace/varianty (S23 vs S Ultra,
+ * iPhone 17 vs 17 Pro) se nespojují, i když embedding říká opak.
  */
-const titleContainsSamePhone = (demandTitle: string, offerTitle: string): boolean => {
-  const normalize = (t: string) => t.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
-  const dt = normalize(demandTitle);
-  const ot = normalize(offerTitle);
-
-  // iPhone: extract generation + suffix
-  const iphoneRe = /iphone\s*(\d+)\s*(pro\s*max|pro|plus|mini)?/i;
-  const dm = dt.match(iphoneRe);
-  const om = ot.match(iphoneRe);
-  if (dm && om) {
-    if (dm[1] !== om[1]) return false;
-    const ds = (dm[2] || '').replace(/\s+/g, ' ').trim();
-    const os = (om[2] || '').replace(/\s+/g, ' ').trim();
-    return ds === os;
-  }
-  if (dm || om) return false; // one mentions iPhone, other doesn't
-
-  // Galaxy
-  const galaxyRe = /galaxy\s*(s|a|z|note|fold|flip)\s*(\d+)\s*(\+|plus|ultra|fe)?/i;
-  const dg = dt.match(galaxyRe);
-  const og = ot.match(galaxyRe);
-  if (dg && og) {
-    if (dg[1]!.toLowerCase() !== og[1]!.toLowerCase()) return false;
-    if (dg[2] !== og[2]) return false;
-    const dSuf = (dg[3] || '').toLowerCase().replace('plus', '+');
-    const oSuf = (og[3] || '').toLowerCase().replace('plus', '+');
-    return dSuf === oSuf;
-  }
-  if (dg || og) return false;
-
-  return true; // For non-iPhone/Galaxy, defer to embedding/model check
-};
+const titleContainsSamePhone = (demandTitle: string, offerTitle: string): boolean =>
+  titlesModelCompatible(demandTitle, offerTitle);
 
 // ========================================
 // Kategorie produktu
@@ -656,8 +615,12 @@ const CATEGORY_KEYWORDS: Record<string, string[]> = {
 };
 
 const getProductCategory = (title: string): string => {
+  // Příslušenství má přednost před značkou telefonu v titulku
+  // („Tvrzené sklo pro Xiaomi“ není telefon).
+  if (isAccessoryTitle(title)) return 'accessories';
   const t = title.toLowerCase();
   for (const [cat, kws] of Object.entries(CATEGORY_KEYWORDS)) {
+    if (cat === 'accessories') continue;
     if (kws.some(kw => t.includes(kw))) return cat;
   }
   return 'unknown';
@@ -758,12 +721,8 @@ const pscLocationScore = (loc1: string, loc2: string): number => {
 // Utility funkce
 // ========================================
 
-const parsePrice = (priceStr: string): number | null => {
-  if (!priceStr) return null;
-  const cleaned = priceStr.replace(/[^0-9,-]+/g, '').replace(',', '.');
-  const parsed = parseFloat(cleaned);
-  return isNaN(parsed) ? null : parsed;
-};
+// Placeholder ceny (1 Kč, 111 111 Kč) do porovnání nevstupují.
+const parsePrice = (priceStr: string): number | null => parseRealisticPrice(priceStr);
 
 const extractStorage = (text: string): number | null => {
   const match = text.match(/(\d{2,4})\s*gb/i);

@@ -52,3 +52,14 @@ export {
   parseJson,
   clamp,
 } from './db-helpers.js';
+
+export {
+  classifyAdType,
+  parseRealisticPrice,
+  isPlaceholderPriceValue,
+  isAccessoryTitle,
+  normalizeLocation,
+  titlesModelCompatible,
+  extractModelSignatures,
+} from './ad-classification.js';
+export type { AdType, ModelSignature } from './ad-classification.js';

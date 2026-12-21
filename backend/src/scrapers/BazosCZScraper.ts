@@ -9,6 +9,7 @@
 import * as cheerio from 'cheerio';
 import { type Ad, type AdSource } from '../../../types.js';
 import { BaseScraper } from './BaseScraper.js';
+import { classifyAdType, normalizeLocation } from '../utils/ad-classification.js';
 
 export class BazosCZScraper extends BaseScraper {
   constructor() {
@@ -72,7 +73,13 @@ export class BazosCZScraper extends BaseScraper {
 
         const descriptionText = $el.find('.popis').text().trim() || '';
 
-        const imageUrl = $el.find('.obrazek').attr('src') || $el.find('img').attr('src') || '';
+        const imageUrl =
+          $el.find('.obrazek').attr('src') ||
+          $el.find('.obrazek img').attr('src') ||
+          $el.find('.obrazek img').attr('data-src') ||
+          $el.find('img').attr('src') ||
+          $el.find('img').attr('data-src') ||
+          '';
         const fullImageUrl = imageUrl && imageUrl.startsWith('http')
           ? imageUrl
           : imageUrl ? `https://mobil.bazos.cz${imageUrl}` : '';
@@ -90,13 +97,13 @@ export class BazosCZScraper extends BaseScraper {
           id: id || fullUrl,
           title: title || '',
           price: price || '0',
-          location: locationText || '',
+          location: normalizeLocation(locationText),
           description: descriptionText || '',
           date_posted: datePosted || new Date().toISOString(),
           url: fullUrl,
           image_url: fullImageUrl || '',
-          ad_type: adType,
-          brand: brand || 'Jiné',
+          ad_type: classifyAdType(title, descriptionText, adType),
+          brand,
           scraped_at: new Date().toISOString(),
           views: '0',
           is_top: $el.hasClass('inzerat_top') || false,
@@ -118,21 +125,30 @@ export class BazosCZScraper extends BaseScraper {
    * Extrakce značky z titulku
    */
   protected extractBrand(title: string): string {
-    const brands = [
-      'Apple', 'iPhone', 'Samsung', 'Huawei', 'Xiaomi', 'Oppo', 'OnePlus', 
-      'Google', 'Pixel', 'Sony', 'Motorola', 'Nokia', 'Realme', 'Honor',
-      'Nothing', 'Fairphone', 'Asus', 'ROG', 'Blackview', 'Ulefone', 'Doogee'
+    const patterns: Array<[RegExp, string]> = [
+      [/\bhonor\b/i, 'Honor'],
+      [/\bhuawei\b/i, 'Huawei'],
+      [/\bapple\b|\biphone\b/i, 'Apple'],
+      [/\bsamsung\b|\bgalaxy\b/i, 'Samsung'],
+      [/\bxiaomi\b|\bredmi\b|\bpoco\b/i, 'Xiaomi'],
+      [/\bgoogle\b|\bpixel\b/i, 'Google'],
+      [/\bsony\b|\bxperia\b/i, 'Sony'],
+      [/\bmotorola\b|\bmoto\b/i, 'Motorola'],
+      [/\boneplus\b/i, 'OnePlus'],
+      [/\boppo\b/i, 'Oppo'],
+      [/\brealme\b/i, 'Realme'],
+      [/\bnokia\b/i, 'Nokia'],
+      [/\bnothing\b/i, 'Nothing'],
+      [/\bfairphone\b/i, 'Fairphone'],
+      [/\basus\b/i, 'Asus'],
+      [/\bblackview\b/i, 'Blackview'],
+      [/\bulefone\b/i, 'Ulefone'],
+      [/\bdoogee\b/i, 'Doogee'],
     ];
-
-    const lowerTitle = title.toLowerCase();
-    
-    for (const brand of brands) {
-      if (lowerTitle.includes(brand.toLowerCase())) {
-        return brand;
-      }
+    for (const [pattern, brand] of patterns) {
+      if (pattern.test(title)) return brand;
     }
-
-    return 'Jiné';
+    return 'Ostatní';
   }
 
   /**
