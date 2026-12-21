@@ -14,7 +14,35 @@ REST API i GUI zůstávají lokální, nic se nevystavuje do internetu
 - Klíče se generují a ukládají jen lokálně do `backend/.env`,
   nikdy do chatu ani do gitu.
 
-## Kroky pro Cowleyho (v pořadí)
+## Rychlá cesta: jeden skript
+
+Většinu kroků udělá idempotentní skript `deploy/muse-setup.sh`
+(lze spustit opakovaně, existující klíče nikdy nepřepíše a nikdy je
+nevypíše). Předem jen v Tailscale adminu
+(https://login.tailscale.com/admin/dns) zapni **MagicDNS** a
+**HTTPS Certificates** a rozhodni o nekomerčnosti (viz výše), pak:
+
+```bash
+cd ~/Documents/Github/Inzerty   # cesta podle skutečného klonu
+git pull
+./deploy/muse-setup.sh --dry-run   # volitelně: jen ukáže plán, nic nemění
+./deploy/muse-setup.sh
+```
+
+Skript zkontroluje prostředí a přihlášení Tailscale, stáhne kód,
+nainstaluje závislosti backendu, vygeneruje chybějící klíče do
+`backend/.env` (chmod 600) včetně `MCP_ALLOWED_HOSTS` podle skutečného
+MagicDNS jména, srovná `VITE_BACKEND_API_KEY` v `.env.local`,
+nainstaluje a spustí systemd user službu backendu, ověří `/health`,
+vystaví jen cestu `/mcp` přes Tailscale Serve a na konci vypíše plné
+MagicDNS jméno. To pak řekni Muse (jen jméno, nikdy klíč) a Muse
+dokončí registraci connectoru.
+
+Když skript skončí chybou, vypíše návod k nápravě; po opravě ho spusť
+znovu. Ruční postup níže zůstává jako záloha a vysvětlení jednotlivých
+kroků.
+
+## Ruční cesta: kroky pro Cowleyho (v pořadí)
 
 ### 1. Aktualizovat kód a závislosti
 
