@@ -25,7 +25,7 @@ const getCity = (location?: string): string => {
 
 const normalizeLocation = (location?: string): string => (location || '').trim();
 
-const buildSuggestions = (offerLocation?: string, demandLocation?: string): Array<any> => {
+export const buildMeetingSuggestions = (offerLocation?: string, demandLocation?: string): Array<any> => {
   const offerCity = getCity(offerLocation);
   const demandCity = getCity(demandLocation);
   const preferredCity = offerCity === demandCity ? offerCity : offerCity;
@@ -70,7 +70,7 @@ const buildSuggestions = (offerLocation?: string, demandLocation?: string): Arra
 };
 
 export const suggest = async (req: Request, res: Response): Promise<void> => {
-  const suggestions = buildSuggestions(req.body?.offerLocation, req.body?.demandLocation);
+  const suggestions = buildMeetingSuggestions(req.body?.offerLocation, req.body?.demandLocation);
   res.json({
     success: true,
     source: 'template',

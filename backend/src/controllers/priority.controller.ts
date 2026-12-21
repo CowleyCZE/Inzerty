@@ -73,7 +73,7 @@ interface PriorityScore {
   calculatedAt: string;
 }
 
-const getPriorityWeightsResponse = async (): Promise<PriorityWeightsResponse> => {
+export const getPriorityWeightsResponse = async (): Promise<PriorityWeightsResponse> => {
   const weights = (await getPriorityWeights()) || {
     profitability_weight: 0.3,
     trustworthiness_weight: 0.25,
@@ -122,7 +122,7 @@ const usingPostgresTimestamp = (): string => 'datetime(\'now\')';
 
 const boolToInt = (value: boolean): number => (value ? 1 : 0);
 
-const getPrioritySettings = async (): Promise<PrioritySettings> => {
+export const getPrioritySettings = async (): Promise<PrioritySettings> => {
   const row = await queryOne<any>(
     `SELECT * FROM priority_settings WHERE id = 1`,
     [],
@@ -161,7 +161,7 @@ const saveUserCapacity = async (capacity: CapacityState): Promise<void> => {
   );
 };
 
-const getUserCapacity = async (): Promise<CapacityState> => {
+export const getUserCapacity = async (): Promise<CapacityState> => {
   const row = await queryOne<any>(
     `SELECT * FROM user_capacity WHERE id = 1`,
     [],
@@ -233,7 +233,7 @@ const calculateBrandTrend = async (brand: string): Promise<{ demand: number; pri
   };
 };
 
-const getMarketTrends = async (): Promise<Array<{
+export const getMarketTrends = async (): Promise<Array<{
   brand: string;
   trend: 'rostoucí' | 'klesající' | 'stabilní';
   demand_change_percentage: number;
@@ -305,7 +305,7 @@ const getMarketTrends = async (): Promise<Array<{
   });
 };
 
-const fetchMatchContexts = async (): Promise<MatchContext[]> => {
+export const fetchMatchContexts = async (): Promise<MatchContext[]> => {
   return queryAll<any>(
     `SELECT
        m.offer_id,
@@ -420,7 +420,7 @@ const getMarketScoreForBrand = async (brand: string): Promise<number> => {
   return clamp(50 + trend.demand + trend.price, 0, 100);
 };
 
-const getPriorityScore = async (match: MatchContext): Promise<PriorityScore> => {
+export const getPriorityScore = async (match: MatchContext): Promise<PriorityScore> => {
   const weights = await getPriorityWeightsResponse();
   const capacity = await getUserCapacity();
   const offerPrice = parsePrice(match.offer.price_value ?? match.offer.price);
@@ -487,7 +487,7 @@ const persistPriority = async (score: PriorityScore): Promise<void> => {
   );
 };
 
-const buildDashboard = async (): Promise<{ matches: Array<any>; stats: any }> => {
+export const buildPriorityDashboard = async (): Promise<{ matches: Array<any>; stats: any }> => {
   const contexts = await fetchMatchContexts();
   const scored = await Promise.all(contexts.map(async (match) => {
     const score = await getPriorityScore(match);
@@ -630,7 +630,7 @@ export const historicalAccuracy = async (_req: Request, res: Response): Promise<
 };
 
 export const dashboard = async (_req: Request, res: Response): Promise<void> => {
-  const { matches, stats } = await buildDashboard();
+  const { matches, stats } = await buildPriorityDashboard();
   res.json({ matches, stats });
 };
 
@@ -685,7 +685,7 @@ export const calculatePriority = async (req: Request, res: Response): Promise<vo
 };
 
 export const recalculateAllPriorities = async (): Promise<{ updated: number }> => {
-  const { matches } = await buildDashboard();
+  const { matches } = await buildPriorityDashboard();
   for (const match of matches) {
     await persistPriority({
       matchKey: match.matchKey,

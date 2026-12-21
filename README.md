@@ -474,3 +474,28 @@ Máte problém? Otevřete [Issue](https://github.com/CowleyCZE/Inzerty/issues) n
 - Mazání DB/logů vyžaduje tělo `{"confirm":"SMAZAT"}`; před mazáním SQLite vzniká záloha v `backend/backups/`.
 - CI (GitHub Actions): `npm ci`, typecheck, testy a build frontendu i backendu.
 - Známá omezení: zrušení jobu je kooperativní (mezi kroky, ne uprostřed HTTP požadavku scraperu); embedding-only Ollama model (`all-minilm:22m`) neumí generovat text — AI zprávy pak vrací označený `source: "fallback"`.
+
+---
+
+## 🤖 MCP server pro AI agenty (fáze 2, jen čtení)
+
+Backend vystavuje MCP endpoint `POST /mcp` (Streamable HTTP, stateless) s read-only
+nástroji `inzerty_*` (health, inzeráty, shody, obchody, fraud, priority, analytika,
+vyjednávání, schůzky, kalendář, nastavení s maskovanými tajemstvími…). Katalog:
+`docs/mcp-tools.md`.
+
+Zapnutí: v `backend/.env` nastavte dlouhý náhodný `MCP_API_KEY` (scope read;
+volitelně `MCP_WRITE_KEY` a `MCP_ADMIN_KEY` pro další fáze) a restartujte backend.
+Bez klíčů vrací `/mcp` v produkci 503, mimo produkci jen čtení. Endpoint je určený
+jen pro lokální síť (loopback / `MCP_ALLOWED_HOSTS`), cizí Origin se odmítá.
+
+```bash
+# initialize
+curl -s http://127.0.0.1:3001/mcp \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json, text/event-stream' \
+  -H 'Authorization: Bearer <MCP_API_KEY>' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"curl","version":"0"}}}'
+# tools/list a tools/call obdobně (method: tools/list, resp. tools/call
+# s params {name: "inzerty_health", arguments: {}})
+```

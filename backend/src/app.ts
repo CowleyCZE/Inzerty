@@ -10,6 +10,7 @@ import { wsService } from './websocket.js';
 import { ollamaManager } from './utils/ollama-manager.js';
 import { corsOptions, requireApiKey } from './middleware/auth.js';
 import { audit } from './services/jobs.service.js';
+import { mcpHandler } from './mcp/server.js';
 
 const app = express();
 app.disable('x-powered-by');
@@ -40,6 +41,9 @@ app.get('/health', async (_req, res) => {
     res.status(503).json({ success: false, backend: true, db: false, ollama: false, ts: new Date().toISOString() });
   }
 });
+
+// MCP endpoint má vlastní Bearer autentizaci a scopes (viz mcp/server.ts).
+app.post('/mcp', mcpHandler);
 
 app.use(requireApiKey);
 

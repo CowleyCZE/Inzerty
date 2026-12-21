@@ -10,7 +10,7 @@ import { queryAll } from '../utils/index.js';
 import { badRequest, DEAL_STATES, isEnum } from '../utils/validation.js';
 import { saveMatchMeta } from '../database.js';
 
-const normalizeState = (row: any) => ({
+export const normalizeDealState = (row: any) => ({
   matchKey: row.match_key,
   state: row.state,
   previousState: row.previous_state || undefined,
@@ -21,7 +21,7 @@ const normalizeState = (row: any) => ({
   autoFollowupEnabled: !!row.auto_followup_enabled,
 });
 
-const getDeals = async (): Promise<any[]> => {
+export const getDealsBoard = async (): Promise<any[]> => {
   return queryAll<any>(
     `SELECT
        ds.*,
@@ -64,12 +64,12 @@ export const pipeline = async (_req: Request, res: Response): Promise<void> => {
     count: item.count,
     contacted_count: allStates.filter((row) => row.state === item.state && row.last_contact_at).length,
     avg_hours_since_contact: item.avgDaysInState ? item.avgDaysInState * 24 : 0,
-  })), allStates: allStates.map(normalizeState) });
+  })), allStates: allStates.map(normalizeDealState) });
 };
 
 export const pipelineBoard = async (_req: Request, res: Response): Promise<void> => {
   const pipeline = await getDealPipeline();
-  const deals = await getDeals();
+  const deals = await getDealsBoard();
   res.json({
     pipeline: pipeline.map((item) => ({
       state: item.state,
@@ -77,7 +77,7 @@ export const pipelineBoard = async (_req: Request, res: Response): Promise<void>
       contacted_count: deals.filter((deal) => deal.state === item.state && deal.last_contact_at).length,
       avg_hours_since_contact: item.avgDaysInState ? item.avgDaysInState * 24 : 0,
     })),
-    deals: deals.map(normalizeDeal),
+    deals: deals.map(normalizeDealBoardRow),
   });
 };
 
@@ -90,7 +90,7 @@ export const overview = async (_req: Request, res: Response): Promise<void> => {
     `SELECT * FROM conversations ORDER BY sent_at DESC LIMIT 25`,
     [],
   );
-  const stalledDeals = allStates.filter((row) => row.state === 'stalled').slice(0, 10).map(normalizeState);
+  const stalledDeals = allStates.filter((row) => row.state === 'stalled').slice(0, 10).map(normalizeDealState);
 
   res.json({
     pipeline: pipeline.map((item) => ({
@@ -99,13 +99,13 @@ export const overview = async (_req: Request, res: Response): Promise<void> => {
       contacted_count: allStates.filter((row) => row.state === item.state && row.last_contact_at).length,
       avg_hours_since_contact: item.avgDaysInState ? item.avgDaysInState * 24 : 0,
     })),
-    allStates: allStates.map(normalizeState),
+    allStates: allStates.map(normalizeDealState),
     recentConversations,
     stalledDeals,
   });
 };
 
-const normalizeDeal = (row: any) => ({
+export const normalizeDealBoardRow = (row: any) => ({
   matchKey: row.match_key,
   state: row.state,
   stateChangedAt: row.state_changed_at,
@@ -119,7 +119,7 @@ const normalizeDeal = (row: any) => ({
 export const getState = async (req: Request, res: Response): Promise<void> => {
   const state = await getDealState(req.params.matchKey);
   if (!state) { res.status(404).json({ success: false, message: 'Stav obchodu nenalezen.', state: null }); return; }
-  res.json({ state: normalizeState(state) });
+  res.json({ state: normalizeDealState(state) });
 };
 
 export const updateState = async (req: Request, res: Response): Promise<void> => {
@@ -133,5 +133,5 @@ export const updateState = async (req: Request, res: Response): Promise<void> =>
   await initDealState(matchKey);
   await updateDealState(matchKey, newState);
   const state = await getDealState(matchKey);
-  res.json({ state: state ? normalizeState(state) : null });
+  res.json({ state: state ? normalizeDealState(state) : null });
 };

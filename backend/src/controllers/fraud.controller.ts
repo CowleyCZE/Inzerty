@@ -48,7 +48,7 @@ interface FraudContext {
   } | null;
 }
 
-const defaultThresholds = {
+export const defaultFraudThresholds = {
   low_risk_max: 24,
   medium_risk_max: 49,
   high_risk_max: 79,
@@ -69,7 +69,7 @@ const parseSellerIdentifier = (match: any): string => {
   return sellerInfo?.phone || sellerInfo?.email || sellerInfo?.name || match?.offer?.url || match?.demand?.url || 'unknown';
 };
 
-const riskLevelFromScore = (score: number, thresholds = defaultThresholds): FraudAnalysis['riskLevel'] => {
+const riskLevelFromScore = (score: number, thresholds = defaultFraudThresholds): FraudAnalysis['riskLevel'] => {
   if (score >= thresholds.critical_risk_min) return 'critical';
   if (score >= thresholds.high_risk_max) return 'high';
   if (score >= thresholds.medium_risk_max) return 'medium';
@@ -77,7 +77,7 @@ const riskLevelFromScore = (score: number, thresholds = defaultThresholds): Frau
 };
 
 const analyzeMatch = async (matchKey: string, match: any, context: FraudContext = {}): Promise<FraudAnalysis> => {
-  const thresholds = (await getFraudThresholds()) || defaultThresholds;
+  const thresholds = (await getFraudThresholds()) || defaultFraudThresholds;
   const offerPrice = extractPrice(match?.offer?.price_value ?? match?.offer?.price);
   const demandPrice = extractPrice(match?.demand?.price_value ?? match?.demand?.price);
   const spread = Math.max(0, demandPrice - offerPrice);
@@ -296,7 +296,7 @@ const loadAnalysisRow = async (matchKey: string): Promise<any> => {
   );
 };
 
-const getFraudReport = async (): Promise<any> => {
+export const getFraudReport = async (): Promise<any> => {
   const stats = await getFraudAnalysisStats();
   const flags = await getFraudFlags(undefined, false);
   const watchlist = await getWatchlist(false);
@@ -324,7 +324,7 @@ const getFraudReport = async (): Promise<any> => {
   };
 };
 
-const getSellerReputation = async (sellerIdentifier: string): Promise<any> => {
+export const getSellerReputation = async (sellerIdentifier: string): Promise<any> => {
   const row = await queryOne<any>(
     `SELECT * FROM seller_reputation WHERE seller_identifier = ?`,
     [sellerIdentifier],
@@ -450,7 +450,7 @@ export const history = async (req: Request, res: Response): Promise<void> => {
 };
 
 export const thresholds = async (_req: Request, res: Response): Promise<void> => {
-  res.json({ thresholds: (await getFraudThresholds()) || defaultThresholds });
+  res.json({ thresholds: (await getFraudThresholds()) || defaultFraudThresholds });
 };
 
 export const saveThresholdsRoute = async (req: Request, res: Response): Promise<void> => {
@@ -463,7 +463,7 @@ export const saveThresholdsRoute = async (req: Request, res: Response): Promise<
     enabled: !!(req.body?.enabled ?? true),
   };
   await saveFraudThresholds(thresholds);
-  res.json({ success: true, thresholds: (await getFraudThresholds()) || defaultThresholds });
+  res.json({ success: true, thresholds: (await getFraudThresholds()) || defaultFraudThresholds });
 };
 
 export const sellerReputation = async (req: Request, res: Response): Promise<void> => {

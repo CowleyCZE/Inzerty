@@ -27,7 +27,7 @@ const defaultSettings: NegotiationSettings = {
   requireManualFinal: true,
 };
 
-const loadSettings = async (): Promise<NegotiationSettings> => {
+export const loadNegotiationSettings = async (): Promise<NegotiationSettings> => {
   const row = await queryOne<any>(
     `SELECT * FROM negotiation_settings WHERE id = 1`,
     [],
@@ -185,7 +185,7 @@ const getNegotiationContext = async (matchKey: string): Promise<{
 };
 
 export const getSettings = async (_req: Request, res: Response): Promise<void> => {
-  res.json({ settings: await loadSettings() });
+  res.json({ settings: await loadNegotiationSettings() });
 };
 
 export const saveSettingsRoute = async (req: Request, res: Response): Promise<void> => {
@@ -208,7 +208,7 @@ export const getStats = async (_req: Request, res: Response): Promise<void> => {
 export const calculate = async (req: Request, res: Response): Promise<void> => {
   const offerPrice = Number(req.body?.offerPrice || 0);
   const demandPrice = Number(req.body?.demandPrice || 0);
-  const minProfit = Number(req.body?.minProfit || (await loadSettings()).minProfit);
+  const minProfit = Number(req.body?.minProfit || (await loadNegotiationSettings()).minProfit);
   const marketAverage = Number(req.body?.marketAverage || (offerPrice + demandPrice) / 2);
   const urgency = String(req.body?.urgency || 'medium');
   const daysOnMarket = Number(req.body?.daysOnMarket || 0);
@@ -239,7 +239,7 @@ export const counter = async (req: Request, res: Response): Promise<void> => {
   const currentOffer = Number(req.body?.currentOffer || 0);
   const counterPrice = Number(req.body?.counterPrice || 0);
   const demandPrice = Number(req.body?.demandPrice || 0);
-  const minProfit = Number(req.body?.minProfit || (await loadSettings()).minProfit);
+  const minProfit = Number(req.body?.minProfit || (await loadNegotiationSettings()).minProfit);
   res.json(await decideCounter(currentOffer, counterPrice, demandPrice, minProfit));
 };
 
@@ -299,7 +299,7 @@ export const autoCounter = async (req: Request, res: Response): Promise<void> =>
   const counterPrice = Number(req.body?.counterPrice || 0);
   const currentOffer = Number(req.body?.currentOffer || counterPrice);
   const demandPrice = Number(req.body?.demandPrice || counterPrice);
-  const minProfit = Number(req.body?.minProfit || (await loadSettings()).minProfit);
+  const minProfit = Number(req.body?.minProfit || (await loadNegotiationSettings()).minProfit);
   const response = await decideCounter(currentOffer, counterPrice, demandPrice, minProfit, matchKey ? await getNegotiationContext(matchKey) : undefined);
   if (matchKey) {
     await saveHistory(matchKey, response.action, response.counterPrice, response.message, true);

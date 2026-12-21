@@ -9,14 +9,14 @@ import { badRequest } from '../utils/validation.js';
 
 const SECRET_KEY = /(pass|password|token|secret|api_?key|webhook|proxy|database_?url|postgres)/i;
 
-const sanitize = (value: unknown, depth = 0): unknown => {
+export const sanitizeSettings = (value: unknown, depth = 0): unknown => {
   if (depth > 4) return undefined;
-  if (Array.isArray(value)) return value.slice(0, 200).map((v) => sanitize(v, depth + 1));
+  if (Array.isArray(value)) return value.slice(0, 200).map((v) => sanitizeSettings(v, depth + 1));
   if (value && typeof value === 'object') {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
       if (SECRET_KEY.test(k)) continue;
-      out[k] = sanitize(v, depth + 1);
+      out[k] = sanitizeSettings(v, depth + 1);
     }
     return out;
   }
@@ -44,7 +44,7 @@ export const save = async (req: Request, res: Response): Promise<void> => {
     ollamaManager.setModel(body.ollamaModel.trim());
     stored.ollamaModel = ollamaManager.getModel();
   }
-  if (hasConfig) stored.config = sanitize(body.config);
+  if (hasConfig) stored.config = sanitizeSettings(body.config);
   await saveAppConfig('app_settings', stored);
   res.json({
     success: true,
