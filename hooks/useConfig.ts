@@ -72,7 +72,7 @@ export const useConfig = () => {
 
   const handleClearDatabase = useCallback(async () => {
     try {
-      const response = await fetch('http://localhost:3001/database/clear', { method: 'POST' });
+      const response = await fetch('http://localhost:3001/database/clear', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirm: 'SMAZAT' }) });
       const payload = await response.json();
       if (!response.ok) {
         throw new Error(payload.message || 'Mazání databáze selhalo.');

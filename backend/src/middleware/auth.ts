@@ -13,7 +13,7 @@ import type { CorsOptions } from 'cors';
 
 const DEFAULT_ORIGINS = 'http://localhost:5173,http://127.0.0.1:5173';
 
-const safeEqual = (a: string, b: string): boolean => {
+export const safeEqual = (a: string, b: string): boolean => {
   const bufA = Buffer.from(a);
   const bufB = Buffer.from(b);
   return bufA.length === bufB.length && timingSafeEqual(bufA, bufB);
@@ -37,11 +37,12 @@ export const corsOptions: CorsOptions = {
 };
 
 export const requireApiKey = (req: Request, res: Response, next: NextFunction): void => {
+  if (req.method === 'OPTIONS') { next(); return; }
   const expected = process.env.API_KEY?.trim();
 
   if (!expected) {
     if (process.env.NODE_ENV === 'production') {
-      res.status(503).json({ message: 'Server není správně nakonfigurován (chybí API_KEY).' });
+      res.status(503).json({ success: false, message: 'Server není správně nakonfigurován (chybí API_KEY).' });
       return;
     }
     next();
@@ -50,7 +51,7 @@ export const requireApiKey = (req: Request, res: Response, next: NextFunction): 
 
   const provided = req.header('x-api-key') ?? '';
   if (!safeEqual(provided, expected)) {
-    res.status(401).json({ message: 'Neplatný nebo chybějící API klíč.' });
+    res.status(401).json({ success: false, message: 'Neplatný nebo chybějící API klíč.' });
     return;
   }
   next();

@@ -13,16 +13,19 @@ export const installApiKeyFetch = (options: { apiKey?: string; apiBase?: string 
   const apiKey: string | undefined = options.apiKey ?? env.VITE_BACKEND_API_KEY;
   const apiBase: string = options.apiBase ?? env.VITE_API_URL ?? 'http://localhost:3001';
 
-  if (!apiKey || typeof window === 'undefined' || (window.fetch as any).__apiKeyPatched) return;
+  const defaultBase = 'http://localhost:3001';
+  if (typeof window === 'undefined' || (window.fetch as any).__apiKeyPatched) return;
+  if (!apiKey && apiBase === defaultBase) return;
 
   const original: FetchFn = window.fetch.bind(window);
   const patched = ((input: RequestInfo | URL, init?: RequestInit) => {
-    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-    if (!url.startsWith(apiBase)) return original(input, init);
-
+    let url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    const isBackend = url.startsWith(apiBase) || url.startsWith(defaultBase);
+    if (!isBackend) return original(input, init);
+    if (apiBase !== defaultBase && url.startsWith(defaultBase)) url = apiBase + url.slice(defaultBase.length);
     const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
-    headers.set('x-api-key', apiKey);
-    return original(input, { ...init, headers });
+    if (apiKey) headers.set('x-api-key', apiKey);
+    return original(url, { ...init, headers });
   }) as FetchFn & { __apiKeyPatched?: boolean };
   patched.__apiKeyPatched = true;
   window.fetch = patched;

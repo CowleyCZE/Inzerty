@@ -8,9 +8,11 @@ import { initDb } from './database.js';
 import { wsService } from './websocket.js';
 import { ollamaManager } from './utils/ollama-manager.js';
 import { runtimeLogger } from './utils/logger.js';
+import { closeDbConnections } from './database/connection.js';
 
 const PORT = Number(process.env.PORT) || 3001;
 const WS_PORT = Number(process.env.WS_PORT) || 3002;
+const HOST = process.env.HOST || '127.0.0.1';
 
 // Global Error Handling
 process.on('uncaughtException', (err) => {
@@ -33,13 +35,13 @@ const bootstrap = async () => {
         runtimeLogger.info('Databáze inicializována.');
 
         // 2. Initialize WebSocket Service
-        wsService.initialize(WS_PORT);
+        wsService.initialize(WS_PORT, HOST);
         runtimeLogger.info(`WebSocket server připraven na portu ${WS_PORT}`);
 
         // 3. Start Express Server
-        const server = app.listen(PORT, () => {
-            runtimeLogger.success(`🚀 REST API běží na http://localhost:${PORT}`);
-            runtimeLogger.success(`📡 WebSockets běží na ws://localhost:${WS_PORT}`);
+        const server = app.listen(PORT, HOST, () => {
+            runtimeLogger.success(`🚀 REST API běží na http://${HOST}:${PORT}`);
+            runtimeLogger.success(`📡 WebSockets běží na ws://${HOST}:${WS_PORT}`);
         });
 
         // Handle Server Errors
@@ -54,9 +56,12 @@ const bootstrap = async () => {
         // Graceful Shutdown
         const shutdown = () => {
             runtimeLogger.info('Vypínám server...');
-            server.close(() => {
+            const force = setTimeout(() => process.exit(1), 10000);
+            force.unref();
+            server.close(async () => {
                 ollamaManager.dispose();
                 wsService.dispose();
+                await closeDbConnections().catch(() => undefined);
                 runtimeLogger.info('Server bezpečně ukončen.');
                 process.exit(0);
             });
@@ -73,5 +78,3 @@ const bootstrap = async () => {
 
 bootstrap();
 
-// Keep process alive
-process.stdin.resume();

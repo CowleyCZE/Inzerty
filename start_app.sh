@@ -1,5 +1,5 @@
 #!/data/data/com.termux/files/usr/bin/bash
-PROJECT_DIR="/data/data/com.termux/files/home/projects/Inzerty"
+PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$PROJECT_DIR"
 
 # Start backend

@@ -17,7 +17,8 @@ interface UseWebSocketOptions {
   autoConnect?: boolean;
 }
 
-const WS_URL = process.env.REACT_APP_WS_URL || 'ws://localhost:3002';
+const WS_URL = (import.meta as any).env?.VITE_WS_URL || 'ws://localhost:3002';
+const WS_TOKEN = (import.meta as any).env?.VITE_BACKEND_API_KEY as string | undefined;
 
 export const useWebSocket = (options: UseWebSocketOptions = {}) => {
   const { userId = 'user-' + Math.random().toString(36).substr(2, 9), matchKeys = [], autoConnect = true } = options;
@@ -30,6 +31,7 @@ export const useWebSocket = (options: UseWebSocketOptions = {}) => {
   const connect = useCallback(() => {
     const params = new URLSearchParams();
     params.set('userId', userId);
+    if (WS_TOKEN) params.set('token', WS_TOKEN);
     if (matchKeys.length > 0) {
       params.set('matchKeys', matchKeys.join(','));
     }

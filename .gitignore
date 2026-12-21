@@ -32,3 +32,12 @@ backend/.env
 *.db
 *.sqlite
 *.sqlite3
+
+# Zálohy a lokální data
+backend/backups/
+*.db-wal
+*.db-shm
+.env.*
+!.env.example
+!backend/.env.example
+backend/scraped_data/

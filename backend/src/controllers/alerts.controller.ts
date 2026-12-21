@@ -2,6 +2,14 @@ import type { Request, Response } from 'express';
 import { runtimeLogger } from '../utils/logger.js';
 import { queryOne, runQuery } from '../utils/index.js';
 import { wsService } from '../websocket.js';
+import { maskConfig, mergeConfig } from '../utils/secrets.js';
+
+const ALERT_SECRETS = ['telegramBotToken', 'emailWebhookUrl', 'discordWebhookUrl'];
+const ALERT_SPEC = {
+  fields: { telegramBotToken: 'string', telegramChatId: 'string', emailWebhookUrl: 'string', discordWebhookUrl: 'string', minProfit: 'number', minScore: 'number', enabled: 'boolean', autoSendAfterCompare: 'boolean' } as const,
+  secrets: ALERT_SECRETS,
+};
+export const loadAlertsConfig = async (): Promise<AlertsConfig> => loadConfig();
 
 interface AlertsConfig {
   telegramBotToken: string;
@@ -105,21 +113,16 @@ const saveConfig = async (config: AlertsConfig): Promise<void> => {
 };
 
 export const getConfig = async (_req: Request, res: Response): Promise<void> => {
-  res.json({ config: await loadConfig() });
+  res.json({ config: maskConfig(await loadConfig() as unknown as Record<string, unknown>, ALERT_SECRETS) });
 };
 
 export const saveConfigRoute = async (req: Request, res: Response): Promise<void> => {
-  const config: AlertsConfig = {
-    telegramBotToken: String(req.body?.telegramBotToken ?? ''),
-    telegramChatId: String(req.body?.telegramChatId ?? ''),
-    emailWebhookUrl: String(req.body?.emailWebhookUrl ?? ''),
-    discordWebhookUrl: String(req.body?.discordWebhookUrl ?? ''),
-    minProfit: Number(req.body?.minProfit ?? defaultConfig.minProfit),
-    minScore: Number(req.body?.minScore ?? defaultConfig.minScore),
-    enabled: !!req.body?.enabled,
-    autoSendAfterCompare: req.body?.autoSendAfterCompare !== false,
-  };
-
+  const existing = await loadConfig();
+  const config = mergeConfig(existing as unknown as Record<string, unknown>, req.body, ALERT_SPEC as any) as unknown as AlertsConfig;
+  if (!Number.isFinite(config.minProfit) || !Number.isFinite(config.minScore) || config.minScore < 0 || config.minScore > 100) {
+    res.status(400).json({ success: false, message: 'Neplatné prahy minProfit/minScore.' });
+    return;
+  }
   const invalidField =
     !isHttpUrl(config.emailWebhookUrl) ? 'emailWebhookUrl'
       : !isHttpUrl(config.discordWebhookUrl) ? 'discordWebhookUrl'
@@ -128,9 +131,8 @@ export const saveConfigRoute = async (req: Request, res: Response): Promise<void
     res.status(400).json({ success: false, message: `Invalid ${invalidField}` });
     return;
   }
-
   await saveConfig(config);
-  res.json({ success: true, config });
+  res.json({ success: true, config: maskConfig(config as unknown as Record<string, unknown>, ALERT_SECRETS) });
 };
 
 export const test = async (_req: Request, res: Response): Promise<void> => {
