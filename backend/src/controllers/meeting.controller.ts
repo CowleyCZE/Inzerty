@@ -72,6 +72,9 @@ const buildSuggestions = (offerLocation?: string, demandLocation?: string): Arra
 export const suggest = async (req: Request, res: Response): Promise<void> => {
   const suggestions = buildSuggestions(req.body?.offerLocation, req.body?.demandLocation);
   res.json({
+    success: true,
+    source: 'template',
+    note: 'Šablonové návrhy podle města; Google Places není připojené (vyžaduje API klíč).',
     suggestions,
     context: {
       offerLocation: normalizeLocation(req.body?.offerLocation),

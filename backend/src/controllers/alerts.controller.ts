@@ -3,6 +3,7 @@ import { runtimeLogger } from '../utils/logger.js';
 import { queryOne, runQuery } from '../utils/index.js';
 import { wsService } from '../websocket.js';
 import { maskConfig, mergeConfig } from '../utils/secrets.js';
+import { sendAlertToAllChannels } from '../services/notifications.service.js';
 
 const ALERT_SECRETS = ['telegramBotToken', 'emailWebhookUrl', 'discordWebhookUrl'];
 const ALERT_SPEC = {
@@ -137,45 +138,52 @@ export const saveConfigRoute = async (req: Request, res: Response): Promise<void
 
 export const test = async (_req: Request, res: Response): Promise<void> => {
   const config = await loadConfig();
+  const results = await sendAlertToAllChannels(config, 'Testovací alert Inzerty', 'Test notifikace z Inzerty backendu');
+  const sent = results.filter((r) => r.ok).length;
   wsService.broadcast({
-    type: 'match_updated',
-    title: 'Testovací alert',
-    message: 'Test notifikace z Inzerty backendu',
-    timestamp: new Date().toISOString(),
-    priority: 'low',
+    type: 'match_updated', title: 'Testovací alert', message: 'Test notifikace z Inzerty backendu',
+    timestamp: new Date().toISOString(), priority: 'low',
   });
-  runtimeLogger.info(`Test alert odeslán (${config.enabled ? 'enabled' : 'disabled'})`);
-  res.json({ success: true, message: 'Testovací alert odeslán' });
+  runtimeLogger.info(`Test alert: odesláno na ${sent}/${results.length} kanálů`);
+  if (sent === 0) {
+    res.status(502).json({ success: false, message: 'Testovací alert se nepodařilo odeslat na žádný kanál.', results });
+    return;
+  }
+  res.json({ success: true, message: 'Testovací alert odeslán', results });
 };
 
 export const notify = async (req: Request, res: Response): Promise<void> => {
   const config = await loadConfig();
-  const matches = Array.isArray(req.body?.matches) ? req.body.matches : [];
+  if (!Array.isArray(req.body?.matches)) {
+    res.status(400).json({ success: false, message: 'matches musí být pole.' });
+    return;
+  }
+  const matches = req.body.matches;
   const minProfit = Number(req.body?.minProfit ?? config.minProfit);
   const minScore = Number(req.body?.minScore ?? config.minScore);
   const topMatches = matches.filter((match: any) => Number(match.arbitrageScore || 0) >= minProfit && Number(match.overallScore || match.realOpportunityScore || 0) >= minScore);
 
   for (const match of topMatches) {
     wsService.broadcast({
-      type: 'match_updated',
-      title: 'Vysoká priorita',
+      type: 'match_updated', title: 'Vysoká priorita',
       message: `${match.matchKey || match.offer?.title || 'Match'} splňuje alert threshold.`,
-      timestamp: new Date().toISOString(),
-      priority: 'high',
-      data: { match },
+      timestamp: new Date().toISOString(), priority: 'high', data: { match },
     });
   }
 
-  runtimeLogger.success(`Alert notify: ${topMatches.length}/${matches.length} matches`);
+  let results: Awaited<ReturnType<typeof sendAlertToAllChannels>> = [];
+  if (topMatches.length > 0) {
+    const lines = topMatches.slice(0, 10).map((m: any) =>
+      `• ${m.offer?.title || m.matchKey || 'Match'} → zisk ${Math.round(Number(m.arbitrageScore || 0))} Kč${m.offer?.url ? ` (${m.offer.url})` : ''}`);
+    results = await sendAlertToAllChannels(config, `Inzerty: ${topMatches.length} TOP příležitostí`, lines.join('\n'));
+  }
+  const channelsSent = results.filter((r) => r.ok).length;
+  runtimeLogger.success(`Alert notify: ${topMatches.length}/${matches.length} matches, kanály ${channelsSent}/${results.length}`);
   res.json({
-    success: true,
+    success: topMatches.length === 0 || channelsSent > 0,
     sent: topMatches.length,
     matched: matches.length,
-    config: {
-      enabled: config.enabled,
-      autoSendAfterCompare: config.autoSendAfterCompare,
-      minProfit,
-      minScore,
-    },
+    channels: results,
+    config: { enabled: config.enabled, autoSendAfterCompare: config.autoSendAfterCompare, minProfit, minScore },
   });
 };

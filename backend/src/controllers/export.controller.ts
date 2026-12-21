@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express';
 import { queryOne, runQuery } from '../utils/index.js';
 import { maskConfig, mergeConfig } from '../utils/secrets.js';
+import { sendSheetsWebhook } from '../services/notifications.service.js';
 
 const SHEETS_SECRETS = ['apiKey', 'webhookUrl'];
 export const loadSheetsConfig = async (): Promise<SheetsConfig> => loadConfig();
@@ -129,10 +130,24 @@ export const exportToSheets = async (req: Request, res: Response): Promise<void>
   const config = await loadConfig();
   const rows = normalizeRows(req.body?.rows);
   if (!rows.length) {
-    res.json({ success: true, updatedRows: 0, destination: config.spreadsheetId || config.sheetName, warning: 'No rows to export' });
+    res.json({ success: true, updatedRows: 0, warning: 'No rows to export' });
     return;
   }
-  res.json({ success: true, updatedRows: rows.length, destination: config.spreadsheetId || config.sheetName });
+  if (config.useWebhook && config.webhookUrl) {
+    const result = await sendSheetsWebhook(config.webhookUrl, rows, config.sheetName);
+    if (!result.ok) {
+      res.status(502).json({ success: false, message: `Sheets webhook selhal: ${result.error || 'neznámá chyba'}`, updatedRows: 0 });
+      return;
+    }
+    res.json({ success: true, updatedRows: result.updatedRows, via: 'webhook' });
+    return;
+  }
+  // Přímé Google Sheets API vyžaduje OAuth účet Cowleyho — explicitně nedostupné, ne fake úspěch.
+  res.status(501).json({
+    success: false,
+    message: 'Přímý export do Google Sheets API není dostupný (vyžaduje OAuth účet). Použijte Apps Script webhook (useWebhook + webhookUrl).',
+    updatedRows: 0,
+  });
 };
 
 export const exportToSheetsWebhook = async (req: Request, res: Response): Promise<void> => {
@@ -142,5 +157,10 @@ export const exportToSheetsWebhook = async (req: Request, res: Response): Promis
     res.status(400).json({ success: false, message: 'Webhook URL is not configured' });
     return;
   }
-  res.json({ success: true, updatedRows: rows.length });
+  const result = await sendSheetsWebhook(config.webhookUrl, rows, config.sheetName);
+  if (!result.ok) {
+    res.status(502).json({ success: false, message: `Sheets webhook selhal: ${result.error || 'neznámá chyba'}`, updatedRows: 0 });
+    return;
+  }
+  res.json({ success: true, updatedRows: result.updatedRows });
 };

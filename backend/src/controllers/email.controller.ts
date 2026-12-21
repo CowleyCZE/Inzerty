@@ -7,6 +7,7 @@ import {
   saveEmailTemplate,
 } from '../database.js';
 import { isMasked, maskSecret } from '../utils/secrets.js';
+import { sendSmtpEmail } from '../services/notifications.service.js';
 
 const maskSettings = (row: any) => row ? { ...row, smtp_pass: maskSecret(row.smtp_pass), hasSmtp_pass: Boolean(row.smtp_pass) } : row;
 
@@ -53,12 +54,16 @@ export const send = async (req: Request, res: Response): Promise<void> => {
   const recipientEmail = String(req.body?.recipientEmail || req.body?.to || '');
   const subject = String(req.body?.subject || 'Inzerty notification');
   const body = String(req.body?.body || '');
-  if (!recipientEmail) {
-    res.status(400).json({ message: 'recipientEmail is required' });
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(recipientEmail)) {
+    res.status(400).json({ success: false, message: 'Platný recipientEmail je povinný.' });
     return;
   }
-
-  await logEmailNotification(recipientEmail, subject, body, 'sent');
+  const settings: any = await getEmailSettings();
+  const result = await sendSmtpEmail(settings, recipientEmail, subject, body);
+  await logEmailNotification(recipientEmail, subject, body, result.ok ? 'sent' : 'failed', result.error);
+  if (!result.ok) {
+    res.status(result.skipped ? 400 : 502).json({ success: false, sent: false, message: result.error || 'Odeslání e-mailu selhalo.' });
+    return;
+  }
   res.json({ success: true, sent: true });
 };
-
