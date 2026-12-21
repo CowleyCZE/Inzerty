@@ -9,6 +9,9 @@ import {
   sellerReputation,
   saveThresholdsRoute,
   thresholds,
+  watchlistList,
+  watchlistAdd,
+  watchlistRemove,
 } from '../controllers/fraud.controller.js';
 
 const router = Router();
@@ -23,5 +26,8 @@ router.get('/history/:matchKey', history);
 router.get('/thresholds', thresholds);
 router.post('/thresholds', saveThresholdsRoute);
 router.get('/seller-reputation/:sellerId', sellerReputation);
+router.get('/watchlist', watchlistList);
+router.post('/watchlist', watchlistAdd);
+router.delete('/watchlist/:sellerId', watchlistRemove);
 
 export default router;

@@ -13,7 +13,9 @@ import {
   saveFraudAnalysis,
   saveFraudFlag,
   saveFraudThresholds,
+  removeFromWatchlist,
 } from '../database.js';
+import { badRequest, finiteNumber } from '../utils/validation.js';
 import { clamp, parseJson, queryAll, queryOne, runQuery } from '../utils/index.js';
 
 interface FraudFlag {
@@ -266,7 +268,7 @@ const loadAnalysisRow = async (matchKey: string): Promise<any> => {
        a2.price_value as demand_price_value,
        (CAST(COALESCE(a2.price_value, 0) AS REAL) - CAST(COALESCE(a1.price_value, 0) AS REAL)) as arbitrage_score
      FROM match_meta mm
-     LEFT JOIN matches m ON m.offer_id || '__' || m.demand_id = mm.match_key
+     LEFT JOIN matches m ON EXISTS (SELECT 1 FROM ads x1 JOIN ads x2 ON x2.id = m.demand_id WHERE x1.id = m.offer_id AND ((COALESCE(x1.url,x1.id) || '__' || COALESCE(x2.url,x2.id)) = mm.match_key OR (m.offer_id || '__' || m.demand_id) = mm.match_key))
      LEFT JOIN ads a1 ON a1.id = m.offer_id
      LEFT JOIN ads a2 ON a2.id = m.demand_id
      WHERE mm.match_key = ?`,
@@ -286,7 +288,7 @@ const loadAnalysisRow = async (matchKey: string): Promise<any> => {
        a2.price_value as demand_price_value,
        (CAST(COALESCE(a2.price_value, 0) AS REAL) - CAST(COALESCE(a1.price_value, 0) AS REAL)) as arbitrage_score
      FROM match_meta mm
-     LEFT JOIN matches m ON m.offer_id || '__' || m.demand_id = mm.match_key
+     LEFT JOIN matches m ON EXISTS (SELECT 1 FROM ads x1 JOIN ads x2 ON x2.id = m.demand_id WHERE x1.id = m.offer_id AND ((COALESCE(x1.url,x1.id) || '__' || COALESCE(x2.url,x2.id)) = mm.match_key OR (m.offer_id || '__' || m.demand_id) = mm.match_key))
      LEFT JOIN ads a1 ON a1.id = m.offer_id
      LEFT JOIN ads a2 ON a2.id = m.demand_id
      WHERE mm.match_key = $1`,
@@ -466,4 +468,26 @@ export const saveThresholdsRoute = async (req: Request, res: Response): Promise<
 
 export const sellerReputation = async (req: Request, res: Response): Promise<void> => {
   res.json({ reputation: await getSellerReputation(req.params.sellerId) });
+};
+
+export const watchlistList = async (req: Request, res: Response): Promise<void> => {
+  const activeOnly = req.query.activeOnly !== 'false';
+  res.json({ success: true, watchlist: await getWatchlist(activeOnly) });
+};
+
+export const watchlistAdd = async (req: Request, res: Response): Promise<void> => {
+  const sellerIdentifier = String(req.body?.sellerIdentifier || req.body?.sellerId || '').trim();
+  const reason = String(req.body?.reason || '').trim();
+  const riskScore = finiteNumber(req.body?.riskScore ?? 80);
+  if (!sellerIdentifier || !reason || riskScore === null || riskScore < 0 || riskScore > 100) {
+    badRequest(res, 'sellerIdentifier, reason a riskScore 0–100 jsou povinné.');
+    return;
+  }
+  await addToWatchlist({ sellerIdentifier, reason, riskScore, expiresAt: req.body?.expiresAt, notes: req.body?.notes });
+  res.status(201).json({ success: true, watchlist: await getWatchlist(false) });
+};
+
+export const watchlistRemove = async (req: Request, res: Response): Promise<void> => {
+  await removeFromWatchlist(decodeURIComponent(String(req.params.sellerId)));
+  res.json({ success: true });
 };

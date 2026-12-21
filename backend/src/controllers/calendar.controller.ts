@@ -5,7 +5,10 @@ import {
   getUpcomingCalendarEvents,
   saveCalendarEvent,
   updateCalendarEventStatus,
+  deleteCalendarEvent,
+  saveMatchMeta,
 } from '../database.js';
+import { badRequest, isEnum } from '../utils/validation.js';
 
 export const createEvent = async (req: Request, res: Response): Promise<void> => {
   const matchKey = String(req.body?.matchKey || '');
@@ -27,7 +30,9 @@ export const createEvent = async (req: Request, res: Response): Promise<void> =>
     status: event.status || 'scheduled',
     icalData: '',
   };
+  if (Number.isNaN(Date.parse(payload.startAt))) { badRequest(res, 'startAt musí být platné datum.'); return; }
   payload.icalData = generateICal(payload);
+  await saveMatchMeta({ matchKey });
   await saveCalendarEvent(payload);
   res.json({ success: true, event: payload });
 };
@@ -69,7 +74,16 @@ export const exportEvent = async (req: Request, res: Response): Promise<void> =>
 };
 
 export const status = async (req: Request, res: Response): Promise<void> => {
-  await updateCalendarEventStatus(req.params.matchKey, req.body?.status || 'scheduled');
+  const statusValue = req.body?.status || 'scheduled';
+  if (!isEnum(statusValue, ['scheduled', 'confirmed', 'completed', 'cancelled'] as const)) { badRequest(res, 'Neplatný status události.'); return; }
+  await updateCalendarEventStatus(req.params.matchKey, statusValue);
+  res.json({ success: true });
+};
+
+export const remove = async (req: Request, res: Response): Promise<void> => {
+  const existing = await getCalendarEvent(req.params.matchKey);
+  if (!existing) { res.status(404).json({ success: false, message: 'Událost nenalezena.' }); return; }
+  await deleteCalendarEvent(req.params.matchKey);
   res.json({ success: true });
 };
 

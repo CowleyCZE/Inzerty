@@ -57,6 +57,13 @@ export interface MatchingSummary {
 
 let isMatchingActive = false;
 
+/** Heuristický model z titulku pro local-keyword režim (bez AI nesmí být prázdný). */
+export const extractModelHeuristicLocal = (title: string, _description = ''): string => {
+  const generic = new Set(['koupím','koupim','hledám','hledam','sháním','shanim','prodám','prodam','nabízím','telefon','mobil','smartphone']);
+  const tokens = String(title || '').split(/\s+/).filter((t) => t && !generic.has(t.toLowerCase()));
+  return tokens.slice(0, 4).join(' ');
+};
+
 /**
  * Hlavní matching orchestrace
  */
@@ -148,7 +155,7 @@ export const findMatches = async (
       const demandPrice = parsePrice(demandAd.price);
       if (demandPrice === null) continue;
 
-      const demandModel = useAI ? demandAd.model_ai || '' : '';
+      const demandModel = demandAd.model_ai || extractModelHeuristicLocal(demandAd.title, demandAd.description || '');
       const demandStorages = extractAllStorages(demandAd.title + ' ' + demandAd.description + ' ' + demandModel);
 
 
@@ -215,7 +222,7 @@ export const findMatches = async (
 
 
         // Tablet vs telefon kontrola
-        const offerModel = useAI ? offerAd.model_ai || '' : '';
+        const offerModel = offerAd.model_ai || extractModelHeuristicLocal(offerAd.title, offerAd.description || '');
         const demandIsTablet = demandModel.toLowerCase().includes('ipad') || demandModel.toLowerCase().includes('tablet');
         const offerIsTablet = offerModel.toLowerCase().includes('ipad') || offerModel.toLowerCase().includes('tablet');
         if (demandIsTablet !== offerIsTablet) continue;

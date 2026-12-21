@@ -333,7 +333,7 @@ const fetchMatchContexts = async (): Promise<MatchContext[]> => {
      FROM matches m
      JOIN ads a1 ON a1.id = m.offer_id
      JOIN ads a2 ON a2.id = m.demand_id
-     LEFT JOIN match_meta mm ON mm.match_key = (m.offer_id || '__' || m.demand_id)
+     LEFT JOIN match_meta mm ON mm.match_key = (COALESCE(a1.url,a1.id) || '__' || COALESCE(a2.url,a2.id))
      ORDER BY m.created_at DESC`,
     [],
     `SELECT
@@ -362,12 +362,12 @@ const fetchMatchContexts = async (): Promise<MatchContext[]> => {
      FROM matches m
      JOIN ads a1 ON a1.id = m.offer_id
      JOIN ads a2 ON a2.id = m.demand_id
-     LEFT JOIN match_meta mm ON mm.match_key = (m.offer_id || '__' || m.demand_id)
+     LEFT JOIN match_meta mm ON mm.match_key = (COALESCE(a1.url,a1.id) || '__' || COALESCE(a2.url,a2.id))
      ORDER BY m.created_at DESC`,
     [],
   ).then((rows) =>
     rows.map((row) => ({
-      matchKey: row.match_key || `${row.offer_id}__${row.demand_id}`,
+      matchKey: row.match_key || `${row.offer_url || row.offer_id}__${row.demand_url || row.demand_id}`,
       offer: {
         id: row.offer_id,
         title: row.offer_title,

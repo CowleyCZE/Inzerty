@@ -248,7 +248,7 @@ export const getPreviouslySeenMatchKeys = async (): Promise<string[]> => {
       SELECT DISTINCT match_key FROM (
         SELECT match_key FROM match_meta
         UNION
-        SELECT DISTINCT (offer_id || '__' || demand_id) AS match_key FROM matches
+        SELECT DISTINCT (COALESCE(a1.url,a1.id) || '__' || COALESCE(a2.url,a2.id)) AS match_key FROM matches m JOIN ads a1 ON a1.id=m.offer_id JOIN ads a2 ON a2.id=m.demand_id
       ) sub
     `);
     return (res.rows as Array<{ match_key: string }>).map(r => r.match_key);
@@ -259,7 +259,7 @@ export const getPreviouslySeenMatchKeys = async (): Promise<string[]> => {
     SELECT DISTINCT match_key FROM (
       SELECT match_key FROM match_meta
       UNION
-      SELECT offer_id || '__' || demand_id AS match_key FROM matches
+      SELECT (COALESCE(a1.url,a1.id) || '__' || COALESCE(a2.url,a2.id)) AS match_key FROM matches m JOIN ads a1 ON a1.id=m.offer_id JOIN ads a2 ON a2.id=m.demand_id
     )
   `);
   return rows.map(r => r.match_key);
@@ -385,7 +385,7 @@ export const getFollowUps = async (options: FollowUpFilter = {}): Promise<Follow
         a2.title as demand_title,
         (CAST(a2.price_value AS INTEGER) - CAST(a1.price_value AS INTEGER)) as profit
       FROM match_meta mm
-      LEFT JOIN matches m ON m.offer_id || '__' || m.demand_id = mm.match_key
+      LEFT JOIN matches m ON EXISTS (SELECT 1 FROM ads x1 JOIN ads x2 ON x2.id = m.demand_id WHERE x1.id = m.offer_id AND ((COALESCE(x1.url,x1.id) || '__' || COALESCE(x2.url,x2.id)) = mm.match_key OR (m.offer_id || '__' || m.demand_id) = mm.match_key))
       LEFT JOIN ads a1 ON a1.id = m.offer_id
       LEFT JOIN ads a2 ON a2.id = m.demand_id
       WHERE mm.follow_up_at IS NOT NULL
@@ -434,7 +434,7 @@ export const getFollowUps = async (options: FollowUpFilter = {}): Promise<Follow
       a2.title as demand_title,
       (CAST(a2.price_value AS INTEGER) - CAST(a1.price_value AS INTEGER)) as profit
     FROM match_meta mm
-    LEFT JOIN matches m ON m.offer_id || '__' || m.demand_id = mm.match_key
+    LEFT JOIN matches m ON EXISTS (SELECT 1 FROM ads x1 JOIN ads x2 ON x2.id = m.demand_id WHERE x1.id = m.offer_id AND ((COALESCE(x1.url,x1.id) || '__' || COALESCE(x2.url,x2.id)) = mm.match_key OR (m.offer_id || '__' || m.demand_id) = mm.match_key))
     LEFT JOIN ads a1 ON a1.id = m.offer_id
     LEFT JOIN ads a2 ON a2.id = m.demand_id
     WHERE mm.follow_up_at IS NOT NULL

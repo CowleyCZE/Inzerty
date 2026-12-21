@@ -55,6 +55,7 @@ export {
 
 export * from './database/repositories/settings.repository.js';
 export * from './database/repositories/checkpoints.repository.js';
+export * from './database/repositories/app-config.repository.js';
 export * from './database/repositories/conversations.repository.js';
 
 export {

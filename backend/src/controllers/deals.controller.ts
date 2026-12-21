@@ -7,6 +7,8 @@ import {
   updateDealState,
 } from '../database.js';
 import { queryAll } from '../utils/index.js';
+import { badRequest, DEAL_STATES, isEnum } from '../utils/validation.js';
+import { saveMatchMeta } from '../database.js';
 
 const normalizeState = (row: any) => ({
   matchKey: row.match_key,
@@ -31,7 +33,7 @@ const getDeals = async (): Promise<any[]> => {
        a2.price as demand_price,
        (CAST(COALESCE(a2.price_value, 0) AS REAL) - CAST(COALESCE(a1.price_value, 0) AS REAL)) as arbitrage_score
      FROM deal_states ds
-     LEFT JOIN matches m ON (m.offer_id || '__' || m.demand_id) = ds.match_key
+     LEFT JOIN matches m ON EXISTS (SELECT 1 FROM ads x1 JOIN ads x2 ON x2.id = m.demand_id WHERE x1.id = m.offer_id AND ((COALESCE(x1.url,x1.id) || '__' || COALESCE(x2.url,x2.id)) = ds.match_key OR (m.offer_id || '__' || m.demand_id) = ds.match_key))
      LEFT JOIN ads a1 ON a1.id = m.offer_id
      LEFT JOIN ads a2 ON a2.id = m.demand_id
      ORDER BY ds.state_changed_at DESC`,
@@ -46,7 +48,7 @@ const getDeals = async (): Promise<any[]> => {
        a2.price as demand_price,
        (CAST(COALESCE(a2.price_value, 0) AS REAL) - CAST(COALESCE(a1.price_value, 0) AS REAL)) as arbitrage_score
      FROM deal_states ds
-     LEFT JOIN matches m ON (m.offer_id || '__' || m.demand_id) = ds.match_key
+     LEFT JOIN matches m ON EXISTS (SELECT 1 FROM ads x1 JOIN ads x2 ON x2.id = m.demand_id WHERE x1.id = m.offer_id AND ((COALESCE(x1.url,x1.id) || '__' || COALESCE(x2.url,x2.id)) = ds.match_key OR (m.offer_id || '__' || m.demand_id) = ds.match_key))
      LEFT JOIN ads a1 ON a1.id = m.offer_id
      LEFT JOIN ads a2 ON a2.id = m.demand_id
      ORDER BY ds.state_changed_at DESC`,
@@ -115,22 +117,19 @@ const normalizeDeal = (row: any) => ({
 });
 
 export const getState = async (req: Request, res: Response): Promise<void> => {
-  const matchKey = req.params.matchKey;
-  let state = await getDealState(matchKey);
-  if (!state) {
-    await initDealState(matchKey);
-    state = await getDealState(matchKey);
-  }
-  res.json({ state: state ? normalizeState(state) : null });
+  const state = await getDealState(req.params.matchKey);
+  if (!state) { res.status(404).json({ success: false, message: 'Stav obchodu nenalezen.', state: null }); return; }
+  res.json({ state: normalizeState(state) });
 };
 
 export const updateState = async (req: Request, res: Response): Promise<void> => {
   const matchKey = req.params.matchKey;
   const newState = req.body?.state;
-  if (!newState) {
-    res.status(400).json({ message: 'state is required' });
+  if (!isEnum(newState, DEAL_STATES)) {
+    badRequest(res, `state musí být ${DEAL_STATES.join('|')}`);
     return;
   }
+  await saveMatchMeta({ matchKey });
   await initDealState(matchKey);
   await updateDealState(matchKey, newState);
   const state = await getDealState(matchKey);

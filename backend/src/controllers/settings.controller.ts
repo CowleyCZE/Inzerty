@@ -1,29 +1,55 @@
 /**
- * Settings Controller - Správa nastavení aplikace
+ * Settings Controller - nastavení aplikace perzistentně v app_config.
+ * Tajemství se sem neukládají (patří do .env / dedikovaných konfigurací).
  */
-
 import type { Request, Response } from 'express';
 import { ollamaManager } from '../utils/ollama-manager.js';
+import { getAppConfig, saveAppConfig } from '../database.js';
+import { badRequest } from '../utils/validation.js';
 
-export const get = (req: Request, res: Response): void => {
+const SECRET_KEY = /(pass|password|token|secret|api_?key|webhook|proxy|database_?url|postgres)/i;
+
+const sanitize = (value: unknown, depth = 0): unknown => {
+  if (depth > 4) return undefined;
+  if (Array.isArray(value)) return value.slice(0, 200).map((v) => sanitize(v, depth + 1));
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (SECRET_KEY.test(k)) continue;
+      out[k] = sanitize(v, depth + 1);
+    }
+    return out;
+  }
+  return value;
+};
+
+export const get = async (_req: Request, res: Response): Promise<void> => {
+  const stored = await getAppConfig<any>('app_settings').catch(() => null);
+  if (stored?.ollamaModel && typeof stored.ollamaModel === 'string') ollamaManager.setModel(stored.ollamaModel);
   res.json({
+    success: true,
     ollamaUrl: ollamaManager.getBaseUrl(),
     ollamaModel: ollamaManager.getModel(),
+    config: stored?.config ?? null,
   });
 };
 
-export const save = (req: Request, res: Response): void => {
-  const requestedModel = typeof req.body?.ollamaModel === 'string' ? req.body.ollamaModel.trim() : '';
-
-  if (!requestedModel) {
-    res.status(400).json({ message: 'Model Ollama je povinný.' });
-    return;
+export const save = async (req: Request, res: Response): Promise<void> => {
+  const body = req.body ?? {};
+  const hasModel = typeof body.ollamaModel === 'string' && body.ollamaModel.trim();
+  const hasConfig = body.config && typeof body.config === 'object';
+  if (!hasModel && !hasConfig) { badRequest(res, 'ollamaModel nebo config je povinné.'); return; }
+  const stored = (await getAppConfig<any>('app_settings').catch(() => null)) ?? {};
+  if (hasModel) {
+    ollamaManager.setModel(body.ollamaModel.trim());
+    stored.ollamaModel = ollamaManager.getModel();
   }
-
-  ollamaManager.setModel(requestedModel);
-  
+  if (hasConfig) stored.config = sanitize(body.config);
+  await saveAppConfig('app_settings', stored);
   res.json({
-    message: `Model Ollama byl uložen: ${ollamaManager.getModel()}`,
+    success: true,
+    message: hasModel ? `Model Ollama byl uložen: ${ollamaManager.getModel()}` : 'Nastavení uloženo.',
     ollamaModel: ollamaManager.getModel(),
+    config: stored.config ?? null,
   });
 };

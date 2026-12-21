@@ -8,6 +8,23 @@ import { getSqliteDb, getPgPool, usingPostgres } from './connection.js';
 import { POSTGRES_SCHEMA, SQLITE_SCHEMA, POSTGRES_COLUMN_MIGRATIONS, SQLITE_COLUMN_MIGRATIONS } from './schema.js';
 
 let isInitialized = false;
+
+const EXTRA_TABLES = [
+  `CREATE TABLE IF NOT EXISTS app_config (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT)`,
+  `CREATE TABLE IF NOT EXISTS jobs (id TEXT PRIMARY KEY, type TEXT NOT NULL, status TEXT NOT NULL, progress INTEGER DEFAULT 0, message TEXT, params_json TEXT, result_json TEXT, error TEXT, cancel_requested INTEGER DEFAULT 0, created_at TEXT, started_at TEXT, finished_at TEXT)`,
+  `CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT NOT NULL, title TEXT, message TEXT, data_json TEXT, created_at TEXT)`,
+  `CREATE TABLE IF NOT EXISTS audit_log (id INTEGER PRIMARY KEY AUTOINCREMENT, actor TEXT, action TEXT NOT NULL, detail_json TEXT, created_at TEXT)`,
+  `CREATE TABLE IF NOT EXISTS runtime_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, level TEXT, message TEXT, created_at TEXT)`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_calendar_events_unique ON calendar_events(match_key, event_type, start_at)`,
+];
+const EXTRA_TABLES_PG = [
+  `CREATE TABLE IF NOT EXISTS app_config (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TIMESTAMPTZ)`,
+  `CREATE TABLE IF NOT EXISTS jobs (id TEXT PRIMARY KEY, type TEXT NOT NULL, status TEXT NOT NULL, progress INTEGER DEFAULT 0, message TEXT, params_json TEXT, result_json TEXT, error TEXT, cancel_requested INTEGER DEFAULT 0, created_at TEXT, started_at TEXT, finished_at TEXT)`,
+  `CREATE TABLE IF NOT EXISTS events (id BIGSERIAL PRIMARY KEY, type TEXT NOT NULL, title TEXT, message TEXT, data_json TEXT, created_at TEXT)`,
+  `CREATE TABLE IF NOT EXISTS audit_log (id BIGSERIAL PRIMARY KEY, actor TEXT, action TEXT NOT NULL, detail_json TEXT, created_at TEXT)`,
+  `CREATE TABLE IF NOT EXISTS runtime_logs (id BIGSERIAL PRIMARY KEY, level TEXT, message TEXT, created_at TEXT)`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_calendar_events_unique ON calendar_events(match_key, event_type, start_at)`,
+];
 let pgVectorReady = false;
 
 /**
@@ -33,6 +50,8 @@ export const initDb = async (): Promise<void> => {
         }
       }
     }
+
+    for (const ddl of EXTRA_TABLES_PG) await pool.query(ddl);
 
     // Check if pgvector is available
     try {
@@ -65,6 +84,8 @@ export const initDb = async (): Promise<void> => {
       }
     }
 
+    for (const ddl of EXTRA_TABLES) await db.exec(ddl);
+
     // Apply SQLite column migrations
     const tableName = 'ads';
     const existingColumns = await db.all<{ name: string }[]>(`PRAGMA table_info(${tableName})`);
@@ -95,50 +116,31 @@ export const isPgVectorAvailable = (): boolean => {
  * Clear all data from database
  */
 export const clearDatabase = async (): Promise<void> => {
+  // Mažou se jen data obchodů; nastavení, šablony a konfigurace zůstávají (stejně pro SQLite i PG).
+  const dataTables = [
+    'matches', 'match_meta', 'scrape_checkpoints', 'conversations', 'deal_states',
+    'followup_schedule', 'fraud_flags', 'seller_watchlist', 'negotiation_history',
+    'deal_analytics', 'fraud_analysis_history', 'calendar_events', 'meeting_feedback',
+    'jobs', 'events', 'ads',
+  ];
   if (usingPostgres()) {
     const pool = getPgPool();
-    await pool.query('TRUNCATE TABLE matches, match_meta, scrape_checkpoints, conversations, ads RESTART IDENTITY CASCADE');
+    await pool.query(`TRUNCATE TABLE ${dataTables.join(', ')} RESTART IDENTITY CASCADE`);
     return;
   }
-
   const db = await getSqliteDb();
-  
-  // Disable foreign keys temporarily
   await db.exec('PRAGMA foreign_keys = OFF');
-  
-  // Delete all data
-  await db.exec('DELETE FROM matches');
-  await db.exec('DELETE FROM match_meta');
-  await db.exec('DELETE FROM scrape_checkpoints');
-  await db.exec('DELETE FROM conversations');
-  await db.exec('DELETE FROM deal_states');
-  await db.exec('DELETE FROM followup_schedule');
-  await db.exec('DELETE FROM fraud_flags');
-  await db.exec('DELETE FROM seller_watchlist');
-  await db.exec('DELETE FROM negotiation_history');
-  await db.exec('DELETE FROM deal_analytics');
-  await db.exec('DELETE FROM priority_settings');
-  await db.exec('DELETE FROM alert_settings');
-  await db.exec('DELETE FROM export_settings');
-  await db.exec('DELETE FROM negotiation_settings');
-  await db.exec('DELETE FROM fraud_analysis_history');
-  await db.exec('DELETE FROM email_settings');
-  await db.exec('DELETE FROM email_templates');
-  await db.exec('DELETE FROM message_templates');
-  await db.exec('DELETE FROM ads');
-
-  await db.exec(`INSERT OR IGNORE INTO priority_settings (id, enabled, auto_sort_matches, highlight_top_priority, min_priority_score, notification_threshold, sort_order)
-    VALUES (1, 0, 1, 1, 50, 80, 'sestupně')`);
-  await db.exec(`INSERT OR IGNORE INTO alert_settings (id, telegram_bot_token, telegram_chat_id, email_webhook_url, discord_webhook_url, min_profit, min_score, enabled, auto_send_after_compare)
-    VALUES (1, '', '', '', '', 1500, 70, 0, 1)`);
-  await db.exec(`INSERT OR IGNORE INTO export_settings (id, api_key, spreadsheet_id, sheet_name, webhook_url, use_webhook)
-    VALUES (1, '', '', 'Arbitráže', '', 0)`);
-  await db.exec(`INSERT OR IGNORE INTO negotiation_settings (id, enabled, min_profit, max_discount_percent, auto_accept_threshold, max_auto_negotiations, require_manual_final)
-    VALUES (1, 0, 1000, 30, 5000, 3, 1)`);
-  
-  // Re-enable foreign keys
-  await db.exec('PRAGMA foreign_keys = ON');
-  
-  // Vacuum to reclaim space
+  try {
+    await db.exec('BEGIN');
+    for (const table of dataTables) {
+      try { await db.exec(`DELETE FROM ${table}`); } catch { /* tabulka nemusí existovat ve staré DB */ }
+    }
+    await db.exec('COMMIT');
+  } catch (error) {
+    try { await db.exec('ROLLBACK'); } catch { /* noop */ }
+    throw error;
+  } finally {
+    await db.exec('PRAGMA foreign_keys = ON');
+  }
   await db.exec('VACUUM');
 };

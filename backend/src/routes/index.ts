@@ -24,6 +24,11 @@ import dealsRoutes from './deals.routes.js';
 import conversationsRoutes from './conversations.routes.js';
 import reportsRoutes from './reports.routes.js';
 import automationRoutes from './automation.routes.js';
+import adsRoutes from './ads.routes.js';
+import analyticsRoutes from './analytics.routes.js';
+import checkpointsRoutes from './checkpoints.routes.js';
+import aiRoutes from './ai.routes.js';
+import { scrapeAllMulti } from '../controllers/scraping.controller.js';
 
 const router = Router();
 
@@ -51,5 +56,10 @@ router.use('/deals', dealsRoutes);
 router.use('/conversations', conversationsRoutes);
 router.use('/reports', reportsRoutes);
 router.use('/automation', automationRoutes);
+router.use('/ads', adsRoutes);
+router.use('/analytics', analyticsRoutes);
+router.use('/checkpoints', checkpointsRoutes);
+router.use('/ai', aiRoutes);
+router.post('/scrape-all-multi', scrapeAllMulti); // alias pro frontend
 
 export default router;

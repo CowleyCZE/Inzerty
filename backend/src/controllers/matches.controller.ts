@@ -17,11 +17,13 @@ import {
   getDailyMetaStats,
 } from '../database.js';
 import { pushRuntimeLog } from '../utils/logger.js';
+import { getMatch, listMatches } from '../services/catalog.service.js';
+import { badRequest, finiteNumber, isEnum, parsePagination } from '../utils/validation.js';
 
 export const compare = async (req: Request, res: Response): Promise<void> => {
   try {
     const options = {
-      comparisonMethod: req.body.comparisonMethod || 'auto',
+      comparisonMethod: isEnum(req.body?.comparisonMethod, ['auto','ollama','local-keyword'] as const) ? req.body.comparisonMethod : 'auto',
       filterRules: req.body.filterRules || {},
       hideResolved: req.body.hideResolved !== false,
     };
@@ -138,4 +140,25 @@ export const getStats = async (req: Request, res: Response): Promise<void> => {
   } catch (error) {
     res.json({ resolvedCount: 0, newCount: 0, contactedCount: 0 });
   }
+};
+
+export const list = async (req: Request, res: Response): Promise<void> => {
+  const { limit, offset, page } = parsePagination(req.query as any);
+  const minProfit = req.query.minProfit !== undefined ? finiteNumber(req.query.minProfit) : undefined;
+  if (req.query.minProfit !== undefined && minProfit === null) { badRequest(res, 'minProfit musí být číslo.'); return; }
+  const { matches, total } = await listMatches({
+    brand: typeof req.query.brand === 'string' ? req.query.brand : undefined,
+    search: typeof req.query.search === 'string' ? req.query.search : undefined,
+    minProfit: minProfit ?? undefined,
+    hideResolved: req.query.hideResolved === 'true' || req.query.hideResolved === '1',
+    status: typeof req.query.status === 'string' ? req.query.status : undefined,
+    limit, offset, sort: typeof req.query.sort === 'string' ? req.query.sort : undefined,
+  });
+  res.json({ success: true, matches, total, page, limit });
+};
+
+export const getOne = async (req: Request, res: Response): Promise<void> => {
+  const match = await getMatch(decodeURIComponent(String(req.params.matchKey)));
+  if (!match) { res.status(404).json({ success: false, message: 'Shoda nenalezena.' }); return; }
+  res.json({ success: true, match });
 };
