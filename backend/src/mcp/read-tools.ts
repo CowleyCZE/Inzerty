@@ -33,6 +33,7 @@ import { loadNegotiationSettings } from '../controllers/negotiation.controller.j
 import { buildMeetingSuggestions } from '../controllers/meeting.controller.js';
 import { normalizeDealBoardRow, normalizeDealState, getDealsBoard } from '../controllers/deals.controller.js';
 import { sanitizeSettings } from '../controllers/settings.controller.js';
+import { getVersionInfo } from '../services/system-update.service.js';
 
 export type RiskClass = 'R' | 'W' | 'X' | 'D';
 export interface ToolContext { scope: 'read' | 'write' | 'admin'; }
@@ -78,7 +79,7 @@ const sanitizeLog = (message: string) => message
 export const readTools: ToolDef[] = [
   {
     name: 'inzerty_health', risk: 'R',
-    description: 'Stav backendu: databáze, Ollama, verze Node, uptime a počty jobů podle stavu. Bez osobních dat.',
+    description: 'Stav backendu: databáze, Ollama, verze Node, uptime, počty jobů podle stavu a verze kódu (git commit a větev běžícího backendu — po aktualizaci ověř, že commit odpovídá novému). Bez osobních dat.',
     schema: {},
     handler: async () => {
       const db = !!(await queryOne<{ ok: number }>('SELECT 1 as ok', [], 'SELECT 1 as ok', []).catch(() => null));
@@ -91,6 +92,7 @@ export const readTools: ToolDef[] = [
         backend: true, db, ollama, ollamaModel: ollamaManager.getModel(),
         node: process.version, uptimeSeconds: Math.round(process.uptime()),
         jobsByStatus: Object.fromEntries(jobs.map((j: any) => [j.status, Number(j.c)])),
+        version: await getVersionInfo(),
         ts: new Date().toISOString(),
       };
     },

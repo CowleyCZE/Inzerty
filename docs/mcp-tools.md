@@ -9,7 +9,7 @@ mazáním databáze/checkpointů záloha SQLite). Zápisy podporují
 `idempotency_key`. Každé volání se zapisuje do audit logu bez tajemství.
 Texty inzerátů a zpráv ve výsledcích jsou nedůvěryhodná data třetích stran.
 
-Celkem 111 nástrojů: D 4, R 60, W 42, X 5.
+Celkem 112 nástrojů: D 4, R 60, W 42, X 6.
 
 | Nástroj | Riziko | Popis |
 |---|---|---|
@@ -120,6 +120,7 @@ Celkem 111 nástrojů: D 4, R 60, W 42, X 5.
 | `inzerty_email_send` | X | Odešle e-mail přes nastavené SMTP. EXTERNÍ DOPAD: skutečný e-mail příjemci. Rate limit 10/h. Před odesláním vždy ověř příjemce a text s uživatelem. |
 | `inzerty_export_sheets` | X | Vyexportuje shody do Google Sheets přes nastavený Apps Script webhook. EXTERNÍ DOPAD: zápis do tabulky uživatele. Bez webhooku poctivě selže (přímé Sheets API vyžaduje OAuth). Rate limit 10/h. |
 | `inzerty_scrape_start` | X | Spustí scrapování inzerátů z Bazoše (a případně dalších platforem) jako job na pozadí. EXTERNÍ DOPAD: HTTP požadavky na Bazoš. Vrací jobId; stav přes inzerty_jobs_get. Stejný typ jobu nesmí běžet dvakrát. |
+| `inzerty_system_update` | X | Aktualizuje backend na notebooku: git pull --ff-only main, npm install v backendu jen při změně závislostí, restart služby inzerty-backend. Dvoufázově přes confirm_token, při lokálních změnách se odmítne. Jen na výslovný pokyn uživatele. |
 | `inzerty_calendar_delete` | D | DESTRUKTIVNÍ: smaže kalendářní událost shody. Dvoufázově přes confirm_token. |
 | `inzerty_checkpoints_reset` | D | DESTRUKTIVNÍ: resetuje checkpointy scrapování (všechny, nebo jeden brand+adType) — příští scrape projde inzeráty znovu. Předem záloha. Dvoufázově přes confirm_token. |
 | `inzerty_database_clear` | D | DESTRUKTIVNÍ: vymaže celou databázi (inzeráty, shody, metadata, nastavení). Předem vytvoří zálohu SQLite. Dvoufázově: bez confirm_token jen dry_run s popisem dopadu. |

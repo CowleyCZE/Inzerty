@@ -144,3 +144,25 @@ ne klíč). Muse:
 3. ověří naostro `inzerty_health` a `list-tools` přes Tailscale proxy.
 
 Klíč se zadává jen na zabezpečené stránce Muse, nikdy do chatu.
+
+## Vzdálená aktualizace backendu přes Muse
+
+MCP nástroj `inzerty_system_update` (třída X, dostupný ve write scope)
+umí backend na notebooku aktualizovat bez terminálu: `git pull --ff-only`
+větve `main`, `npm install` v backendu jen při změně závislostí a restart
+systemd user služby `inzerty-backend` (naplánovaný přes `systemd-run`
+s prodlevou, aby odpověď stihla odejít).
+
+Bezpečnostní omezení:
+
+- Nástroj nemá žádný parametr s příkazem, cestou ani větví; cesta repa se
+  odvozuje z umístění backendu a příkazy běží bez shellu.
+- Dvoufázově jako destruktivní nástroje: bez `confirm_token` jen dry-run
+  (aktuální a dostupný commit, seznam nových commitů), provedení až
+  s jednorázovým tokenem platným 5 minut.
+- Při lokálních změnách v repu se aktualizace odmítne, nic se nepřepisuje.
+  Divergovaná historie (nejde fast-forward) skončí chybou, ne mergem.
+- Bez systemd se kód aktualizuje a nástroj vrátí návod na ruční restart.
+- Aktualizace běží jen na výslovný pokyn uživatele; Muse nejdřív ukáže
+  dry-run a po restartu ověří nový commit přes `inzerty_health`
+  (pole `version`).

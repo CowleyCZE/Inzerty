@@ -44,6 +44,7 @@ import { applyAlertsConfig, notifyTopMatches, sendTestAlert } from '../controlle
 import { applyEmailSettings, sendEmailNow } from '../controllers/email.controller.js';
 import { applySheetsConfig, exportRowsToSheets, rowsToCsv } from '../controllers/export.controller.js';
 import { generateAIMessage } from '../services/ai.service.js';
+import { previewSystemUpdate, runSystemUpdate } from '../services/system-update.service.js';
 import { listMatches } from '../services/catalog.service.js';
 import { ollamaManager } from '../utils/ollama-manager.js';
 import { wsService } from '../websocket.js';
@@ -96,8 +97,9 @@ const hashToken = (token: string) => createHash('sha256').update(token).digest('
 const twoPhase = async (
   tool: string,
   args: any,
-  describe: () => Promise<string>,
+  describe: () => Promise<string | Record<string, unknown>>,
   execute: () => Promise<unknown>,
+  instruction = 'Nic nebylo smazáno. Pro provedení zavolej nástroj znovu se stejnými parametry a confirm_token. Token platí 5 minut a je jednorázový.',
 ): Promise<unknown> => {
   const { confirm_token: _ignored, idempotency_key: _i, ...rest } = args ?? {};
   if (!args?.confirm_token) {
@@ -109,12 +111,13 @@ const twoPhase = async (
       'INSERT INTO mcp_confirmations (token_hash, tool, args_json, expires_at, used, created_at) VALUES ($1, $2, $3, $4, 0, $5)',
       [hashToken(token), tool, JSON.stringify(rest), expiresAt, new Date().toISOString()],
     );
+    const described = await describe();
     return {
       dryRun: true,
-      impact: await describe(),
+      ...(typeof described === 'string' ? { impact: described } : described),
       confirm_token: token,
       expiresAt,
-      instruction: 'Nic nebylo smazáno. Pro provedení zavolej nástroj znovu se stejnými parametry a confirm_token. Token platí 5 minut a je jednorázový.',
+      instruction,
     };
   }
   const row = await queryOne<any>(
@@ -931,6 +934,22 @@ export const writeTools: ToolDef[] = [
       if (!dest) throw new Error('Zálohu nelze vytvořit (Postgres nebo chybějící soubor DB).');
       return { success: true, backup: dest.split('/').pop() };
     }),
+  },
+
+  // --- Vzdálená aktualizace backendu (X, dvoufázově jako D) ---
+  {
+    name: 'inzerty_system_update', risk: 'X',
+    description: 'Aktualizuje backend na notebooku: git pull --ff-only větve main, případně npm install v backendu (jen při změně závislostí) a restart služby inzerty-backend. EXTERNÍ DOPAD: stažení kódu z GitHubu a restart backendu (krátký výpadek). Dvoufázově: bez confirm_token jen dry_run (aktuální a dostupný commit, nové commity, jestli bude restart) a vrátí token; s tokenem provede. Při lokálních změnách v repu se odmítne, nic nepřepisuje. POZOR: volat jen na výslovný pokyn uživatele, dry_run výsledek mu nejdřív ukázat a confirm až po jeho souhlasu. Po restartu ověřit inzerty_health (verze/commit a uptime).',
+    schema: { ...confirmArg },
+    handler: async (a) => {
+      rateLimit('inzerty_system_update', 12);
+      const run = () => twoPhase('inzerty_system_update', a,
+        async () => ({ ...(await previewSystemUpdate()) }),
+        async () => runSystemUpdate(),
+        'Nic nebylo aktualizováno. Ukaž uživateli nové commity a po jeho souhlasu zavolej nástroj znovu s confirm_token. Token platí 5 minut a je jednorázový.');
+      // Idempotence jen pro provedení; dry_run token se nesmí cachovat.
+      return a?.confirm_token ? withIdempotency('inzerty_system_update', run)(a) : run();
+    },
   },
 
   // --- Destruktivní (D, dvoufázově, jen admin scope) ---
