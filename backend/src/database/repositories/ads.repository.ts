@@ -6,7 +6,8 @@
 
 import { getSqliteDb, getPgPool, usingPostgres } from '../connection.js';
 import type { AdRow } from '../types.js';
-import { parseRealisticPrice, normalizeLocation } from '../../utils/ad-classification.js';
+import { normalizeLocation } from '../../utils/ad-classification.js';
+import { priceValueCzk } from '../../utils/currency.js';
 
 export interface AdInput {
   id: string;
@@ -38,7 +39,8 @@ export type SaveAdOutcome = 'inserted' | 'updated';
  * text ceny zůstává zachovaný.
  */
 export const saveAd = async (ad: AdInput): Promise<SaveAdOutcome> => {
-  const safePriceValue = parseRealisticPrice(ad.price);
+  // price_value je vždy v Kč: ceny z Bazoš SK (EUR) se přepočítají kurzem.
+  const safePriceValue = priceValueCzk(ad.price, ad.source);
 
   const source = ad.source || 'bazos_cz';
   const externalId = ad.external_id || ad.id;

@@ -188,11 +188,11 @@ neumí dva modely zvlášť.
 
 ## 7. Bazoš SK — jeden ověřovací scrape (po schválení)
 
-Scraper `bazos_sk` existuje, ale nikdy neběžel naostro. **Známé riziko:**
-ceny ze slovenského Bazoše jsou v EUR a ukládají se jako holé číslo bez
-přepočtu na Kč — matching SK nabídky proti CZ poptávce by proto počítal
-nesmyslný zisk. Do implementace přepočtu měn SK data nepoužívej pro
-porovnání s CZ.
+Scraper `bazos_sk` existuje, ale nikdy neběžel naostro. Přepočet měn
+je implementovaný (22. 12. 2026): text ceny zůstává v EUR, ale
+`price_value` se ukládá v Kč kurzem `EUR_CZK_RATE` z `backend/.env`
+(výchozí 24,49 Kč/€, kurz ČNB 21. 12. 2026), takže matching SK×CZ
+počítá zisk správně. Kurz občas aktualizuj.
 
 Postup jednoho ověřovacího běhu (jen po tvém výslovném schválení scrape):
 
@@ -202,11 +202,10 @@ Postup jednoho ověřovacího běhu (jen po tvém výslovném schválení scrape
    nabídek/poptávek a chybovost.
 3. V seznamu inzerátů (filtr zdroj `bazos_sk`) ověř vzorek ručně proti
    mobil.bazos.sk: titulek, URL, lokalita, obrázek a hlavně **cena** —
-   odpovídá číslo v DB částce v EUR na webu?
+   odpovídá text ceny částce v EUR na webu a `price_value` přepočtu na Kč?
 4. Zkontroluj klasifikaci nabídka/poptávka a příslušenství na vzorku.
-5. Compare zatím nespouštěj (nebo jen s vědomím, že zisk SK×CZ je bez
-   přepočtu měn neplatný). Výsledek ověření pošli Muse k zapsání; rozhodnutí
-   o přepočtu EUR→Kč a dalším používání SK je na tobě.
+5. Compare můžeš spustit — zisk SK×CZ se počítá z přepočtených cen.
+   Výsledek ověření pošli Muse k zapsání.
 
 ## 8. Obchody naostro — scénář s jednou reálnou shodou
 
