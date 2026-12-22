@@ -27,6 +27,7 @@ export interface FollowupInput {
 export interface DealPipelineStats {
   state: DealState;
   count: number;
+  contactedCount: number;
   avgDaysInState: number;
 }
 
@@ -257,7 +258,12 @@ export const markFollowupSent = async (followupId: number): Promise<void> => {
 };
 
 /**
- * Get deal pipeline statistics
+ * Get deal pipeline statistics.
+ *
+ * Počítá jen obchody aktivních shod (sjednocená definice: meta
+ * status != 'stale' a resolved = 0). Zastaralá shoda má deal_state
+ * dál v 'new', ale do pipeline nepatří. Výjimka: terminální stavy
+ * completed/cancelled zůstávají v historii i při resolved meta.
  */
 export const getDealPipeline = async (): Promise<DealPipelineStats[]> => {
   const states: DealState[] = ['new', 'contacted', 'negotiating', 'agreed', 'meeting_scheduled', 'completed', 'cancelled', 'stalled'];
@@ -266,13 +272,17 @@ export const getDealPipeline = async (): Promise<DealPipelineStats[]> => {
     const pool = getPgPool();
     const res = await pool.query(`
       SELECT
-        state,
+        ds.state,
         COUNT(*) as count,
-        AVG(EXTRACT(EPOCH FROM (NOW() - state_changed_at)) / 86400) as avg_days_in_state
-      FROM deal_states
-      GROUP BY state
+        SUM(CASE WHEN ds.last_contact_at IS NOT NULL THEN 1 ELSE 0 END) as contacted_count,
+        AVG(EXTRACT(EPOCH FROM (NOW() - ds.state_changed_at)) / 86400) as avg_days_in_state
+      FROM deal_states ds
+      LEFT JOIN match_meta mm ON mm.match_key = ds.match_key
+      WHERE COALESCE(mm.status, 'new') <> 'stale'
+        AND (COALESCE(mm.resolved, false) = false OR ds.state IN ('completed', 'cancelled'))
+      GROUP BY ds.state
       ORDER BY
-        CASE state
+        CASE ds.state
           WHEN 'new' THEN 1
           WHEN 'contacted' THEN 2
           WHEN 'negotiating' THEN 3
@@ -289,6 +299,7 @@ export const getDealPipeline = async (): Promise<DealPipelineStats[]> => {
       return {
         state,
         count: parseInt(row?.count || '0', 10),
+        contactedCount: parseInt(row?.contacted_count || '0', 10),
         avgDaysInState: parseFloat(row?.avg_days_in_state || '0'),
       };
     });
@@ -297,11 +308,15 @@ export const getDealPipeline = async (): Promise<DealPipelineStats[]> => {
   const db = await getSqliteDb();
   const res = await db.all<any>(`
     SELECT
-      state,
+      ds.state,
       COUNT(*) as count,
-      AVG(JULIANDAY('now') - JULIANDAY(state_changed_at)) as avg_days_in_state
-    FROM deal_states
-    GROUP BY state
+      SUM(CASE WHEN ds.last_contact_at IS NOT NULL THEN 1 ELSE 0 END) as contacted_count,
+      AVG(JULIANDAY('now') - JULIANDAY(ds.state_changed_at)) as avg_days_in_state
+    FROM deal_states ds
+    LEFT JOIN match_meta mm ON mm.match_key = ds.match_key
+    WHERE COALESCE(mm.status, 'new') <> 'stale'
+      AND (COALESCE(mm.resolved, 0) = 0 OR ds.state IN ('completed', 'cancelled'))
+    GROUP BY ds.state
   `);
   
   return states.map(state => {
@@ -309,6 +324,7 @@ export const getDealPipeline = async (): Promise<DealPipelineStats[]> => {
     return {
       state,
       count: row?.count || 0,
+      contactedCount: row?.contacted_count || 0,
       avgDaysInState: parseFloat(row?.avg_days_in_state || '0'),
     };
   });

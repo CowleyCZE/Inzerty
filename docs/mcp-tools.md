@@ -28,7 +28,7 @@ Celkem 112 nástrojů: D 4, R 60, W 42, X 6.
 | `inzerty_conversations_list` | R | Poslední zprávy konverzací napříč obchody (bez kontextových snapshotů). |
 | `inzerty_deals_get_state` | R | Stav obchodu pro matchKey (bez vedlejších efektů; neexistující vrací chybu). |
 | `inzerty_deals_overview` | R | Přehled obchodů: pipeline, všechny stavy (stránkované) a uvízlé obchody. Bez textů konverzací (ty má inzerty_conversations_list). |
-| `inzerty_deals_pipeline` | R | Pipeline obchodů: počty v 8 stavech + deska obchodů (stránkovaná). |
+| `inzerty_deals_pipeline` | R | Pipeline obchodů: počty v 8 stavech (jen aktivní shody: status != stale, resolved=0; terminální stavy zůstávají) + deska obchodů (stránkovaná). |
 | `inzerty_email_settings_get` | R | SMTP nastavení s maskovaným heslem (null, pokud není uložené). |
 | `inzerty_email_templates_list` | R | E-mailové šablony uložené v DB, stránkované. |
 | `inzerty_export_sheets_config_get` | R | Konfigurace Google Sheets exportu s maskovaným API klíčem a webhook URL. |
@@ -48,7 +48,7 @@ Celkem 112 nástrojů: D 4, R 60, W 42, X 6.
 | `inzerty_match_meta_list` | R | Metadata karet shod (stav, priorita, poznámka, checklist, follow-up), stránkované. |
 | `inzerty_matches_get` | R | Detail shody podle kanonického matchKey (offerUrl__demandUrl) včetně skóre a metadat. |
 | `inzerty_matches_list` | R | Arbitrážní shody nabídka×poptávka z DB: filtry (značka, fulltext, min. zisk, stav, skrýt vyřešené), řazení a stránkování. |
-| `inzerty_matches_stats` | R | Denní statistika metadat shod: nové/kontaktované/uzavřené dnes. |
+| `inzerty_matches_stats` | R | Statistika shod: nové/kontaktované/uzavřené dnes (denní čísla) + activeCount = aktivní shody celkem (status != stale, resolved=0). |
 | `inzerty_meeting_feedback_list` | R | Feedback po schůzce pro matchKey (null, pokud žádný není). |
 | `inzerty_meeting_feedback_stats` | R | Statistiky feedbacku po schůzkách (počet, průměrné hodnocení, rozložení). |
 | `inzerty_meeting_list` | R | Schůzky v okně ±30 dní (nebo from/to), stránkované. |
@@ -66,7 +66,7 @@ Celkem 112 nástrojů: D 4, R 60, W 42, X 6.
 | `inzerty_priority_dashboard` | R | Prioritní dashboard: shody se skóre a doporučením (stránkované) + statistiky. Nic nepersistuje. |
 | `inzerty_priority_get` | R | Prioritní skóre jedné shody včetně komponent a odůvodnění. Nic nepersistuje. |
 | `inzerty_priority_weights_get` | R | Váhy prioritního skóre v procentech (profit/trust/urgency/market/capacity). |
-| `inzerty_report_daily` | R | Denní report: nové/kontaktované/uzavřené shody dnes. |
+| `inzerty_report_daily` | R | Denní report: nové/kontaktované/uzavřené shody dnes + activeCount aktivních shod celkem (status != stale, resolved=0). |
 | `inzerty_seller_reputation_get` | R | Reputace prodejce podle identifikátoru (uložená, nebo odvozená z fraud flagů). Identifikátor může být osobní údaj. |
 | `inzerty_settings_get` | R | Nastavení aplikace z DB (bez tajemství — klíče s token/secret/password/webhook/proxy se odstraňují) a aktuální Ollama model. Bez vedlejších efektů. |
 | `inzerty_templates_get` | R | Výchozí šablona zprávy pro kanál (bazos|sms|email) a stranu (seller|buyer). |

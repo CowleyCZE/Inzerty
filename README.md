@@ -472,7 +472,13 @@ Máte problém? Otevřete [Issue](https://github.com/CowleyCZE/Inzerty/issues) n
 - Dlouhé operace běží jako joby: `POST /jobs/scrape|compare|automation|recalculate`, stav `GET /jobs/:id`, zrušení `POST /jobs/:id/cancel`, události `GET /events?after=<id>`. Zápisy se auditují (bez tajemství).
 - Alerty (Telegram/Discord/e-mail webhook), Sheets webhook a SMTP e-mail skutečně odesílají a při chybě vrací poctivou chybu. Přímé Google Sheets API bez OAuth účtu vrací 501; použijte Apps Script webhook.
 - Mazání DB/logů vyžaduje tělo `{"confirm":"SMAZAT"}`; před mazáním SQLite vzniká záloha v `backend/backups/`.
-- CI (GitHub Actions): `npm ci`, typecheck, testy a build frontendu i backendu.
+- CI (GitHub Actions) zatím v repu není — hotový workflow čeká na ruční přidání
+  (`.github/workflows/ci.yml`): `npm ci`, typecheck, testy a build frontendu i backendu.
+  Návod: `docs/manualni-kroky.md` (tamtéž rotace tajemství z historie repa).
+- `MOCK_SCRAPE=1` je jen testovací režim scrapingu (inzeráty `mock.local`);
+  při `NODE_ENV=production` se ignoruje.
+- Zprávy na Bazoši se odesílají vždy ručně — aplikace připraví návrh zprávy
+  a eviduje konverzaci, sama na Bazoš nic neposílá (žádné API).
 - Známá omezení: zrušení jobu je kooperativní (mezi kroky, ne uprostřed HTTP požadavku scraperu); embedding-only Ollama model (`all-minilm:22m`) neumí generovat text — AI zprávy pak vrací označený `source: "fallback"`.
 
 ---

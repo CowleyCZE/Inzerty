@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { scrapeAllBrands, scrapeUrl, extractImageUrl } from './scraping.service.js';
+import { scrapeAllBrands, scrapeUrl, extractImageUrl, isMockScrapeEnabled } from './scraping.service.js';
 import * as database from '../database.js';
 import * as cheerio from 'cheerio';
 
@@ -173,6 +173,27 @@ describe('Scraping Service', () => {
       expect(database.updateScrapeCheckpoint).toHaveBeenCalledWith(
         'Apple', 'nabidka', 'https://mobil.bazos.cz/inzerat/1/a.php', dateStr,
       );
+    } finally {
+      getSpy.mockRestore();
+    }
+  });
+
+  it('MOCK_SCRAPE se v produkci ignoruje', async () => {
+    expect(isMockScrapeEnabled({ MOCK_SCRAPE: '1', NODE_ENV: 'production' } as NodeJS.ProcessEnv)).toBe(false);
+    expect(isMockScrapeEnabled({ MOCK_SCRAPE: '1', NODE_ENV: 'development' } as NodeJS.ProcessEnv)).toBe(true);
+    expect(isMockScrapeEnabled({ NODE_ENV: 'development' } as NodeJS.ProcessEnv)).toBe(false);
+
+    process.env = { ...originalEnv, MOCK_SCRAPE: '1', NODE_ENV: 'production' };
+    const axios = (await import('axios')).default;
+    const getSpy = vi.spyOn(axios, 'get').mockResolvedValue({ data: '<html><body></body></html>' } as any);
+    try {
+      const result = await scrapeUrl(
+        'https://mobil.bazos.cz/apple/', 'Apple', 'nabidka', SELECTORS,
+        { stopOnKnownAd: false, maxAdsPerTypePerBrand: 3 },
+      );
+      // Žádné mock.local inzeráty — běžel skutečný (mockovaný HTTP) scraping prázdné stránky.
+      expect(result.ads).toHaveLength(0);
+      expect(database.saveAd).not.toHaveBeenCalled();
     } finally {
       getSpy.mockRestore();
     }

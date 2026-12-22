@@ -16,6 +16,15 @@ import { saveAd, getScrapeCheckpoint, updateScrapeCheckpoint } from '../database
 import { pushRuntimeLog } from '../utils/logger.js';
 import { classifyAdType, normalizeLocation, type AdType } from '../utils/ad-classification.js';
 
+/**
+ * Mock režim scrapingu (MOCK_SCRAPE=1) vytváří testovací inzeráty
+ * mock.local místo skutečného Bazoše. Slouží jen testům/vývoji:
+ * v produkci (NODE_ENV=production) se ignoruje, aby se nedal zapnout
+ * omylem a neznečistil ostrá data.
+ */
+export const isMockScrapeEnabled = (env: NodeJS.ProcessEnv = process.env): boolean =>
+  env.MOCK_SCRAPE === '1' && env.NODE_ENV !== 'production';
+
 export interface ScrapingOptions {
   stopOnKnownAd: boolean;
   maxAdsPerTypePerBrand: number;
@@ -236,8 +245,11 @@ export const scrapeUrl = async (
   const stopOnKnownAd = fullRescan ? false : options?.stopOnKnownAd !== false;
   const maxAdsPerTypePerBrand = Math.max(1, Math.min(500, Number(options?.maxAdsPerTypePerBrand || 50)));
 
-  // Mock mode pro testování
-  if (process.env.MOCK_SCRAPE === '1') {
+  // Mock mode pro testování (v produkci se MOCK_SCRAPE ignoruje)
+  if (process.env.MOCK_SCRAPE === '1' && process.env.NODE_ENV === 'production') {
+    pushRuntimeLog('MOCK_SCRAPE=1 v produkci ignorováno — běží skutečný scraping.', 'system');
+  }
+  if (isMockScrapeEnabled()) {
     for (let i = 0; i < Math.min(maxAdsPerTypePerBrand, 3); i++) {
       const mockUrl = `https://mock.local/${adType}/${brand.toLowerCase()}/${i + 1}`;
       if (seenUrls.has(mockUrl)) {

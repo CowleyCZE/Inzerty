@@ -568,47 +568,75 @@ export const getMatchMetaByKey = async (matchKey: string): Promise<MatchMetaRow 
 };
 
 /**
- * Get daily stats from match_meta
+ * Denní statistika metadat shod + celkový počet aktivních shod.
+ *
+ * Definice aktivní shody (sjednocená s pipeline obchodů): záznam v
+ * `matches`, jehož meta není zastaralé (status != 'stale') a není
+ * vyřešené (resolved = 0); chybějící meta = aktivní 'new'.
+ *
+ * newCount/contactedCount/closedCount jsou záměrně DENNÍ čísla (podle
+ * last_action_at = dnes), proto se newCount nerovná počtu aktivních
+ * shod — ten vrací activeCount. Zastaralé shody se nepočítají nikam:
+ * 'stale' není 'new'/'contacted' a z closedCount jsou vyloučené
+ * explicitně (markMatchStale nastavuje resolved = 1).
  */
-export const getDailyMetaStats = async (): Promise<{ newCount: number; contactedCount: number; closedCount: number }> => {
+export const getDailyMetaStats = async (): Promise<{
+  newCount: number; contactedCount: number; closedCount: number; activeCount: number;
+}> => {
   const today = new Date().toISOString().slice(0, 10);
 
   if (usingPostgres()) {
     const pool = getPgPool();
     const newRes = await pool.query(
-      "SELECT COUNT(*) as count FROM match_meta WHERE DATE(last_action_at) = CURRENT_DATE AND status = 'new'",
+      "SELECT COUNT(*) as count FROM match_meta WHERE DATE(last_action_at) = CURRENT_DATE AND status = 'new' AND resolved = false",
     );
     const contactedRes = await pool.query(
-      "SELECT COUNT(*) as count FROM match_meta WHERE DATE(last_action_at) = CURRENT_DATE AND status = 'contacted'",
+      "SELECT COUNT(*) as count FROM match_meta WHERE DATE(last_action_at) = CURRENT_DATE AND status = 'contacted' AND resolved = false",
     );
     const closedRes = await pool.query(
-      "SELECT COUNT(*) as count FROM match_meta WHERE DATE(last_action_at) = CURRENT_DATE AND resolved = true",
+      "SELECT COUNT(*) as count FROM match_meta WHERE DATE(last_action_at) = CURRENT_DATE AND resolved = true AND COALESCE(status, '') <> 'stale'",
+    );
+    const activeRes = await pool.query(
+      `SELECT COUNT(*) as count FROM matches m
+       JOIN ads a1 ON a1.id = m.offer_id
+       JOIN ads a2 ON a2.id = m.demand_id
+       LEFT JOIN match_meta mm ON mm.match_key = (COALESCE(a1.url, a1.id) || '__' || COALESCE(a2.url, a2.id))
+       WHERE COALESCE(mm.status, 'new') <> 'stale' AND COALESCE(mm.resolved, false) = false`,
     );
 
     return {
       newCount: parseInt(newRes.rows[0]?.count || '0', 10),
       contactedCount: parseInt(contactedRes.rows[0]?.count || '0', 10),
       closedCount: parseInt(closedRes.rows[0]?.count || '0', 10),
+      activeCount: parseInt(activeRes.rows[0]?.count || '0', 10),
     };
   }
 
   const db = await getSqliteDb();
   const newRes = await db.get<{ count: number }>(
-    "SELECT COUNT(*) as count FROM match_meta WHERE DATE(last_action_at) >= ? AND status = 'new'",
+    "SELECT COUNT(*) as count FROM match_meta WHERE DATE(last_action_at) = ? AND status = 'new' AND COALESCE(resolved, 0) = 0",
     [today],
   );
   const contactedRes = await db.get<{ count: number }>(
-    "SELECT COUNT(*) as count FROM match_meta WHERE DATE(last_action_at) >= ? AND status = 'contacted'",
+    "SELECT COUNT(*) as count FROM match_meta WHERE DATE(last_action_at) = ? AND status = 'contacted' AND COALESCE(resolved, 0) = 0",
     [today],
   );
   const closedRes = await db.get<{ count: number }>(
-    'SELECT COUNT(*) as count FROM match_meta WHERE DATE(last_action_at) >= ? AND resolved = 1',
+    "SELECT COUNT(*) as count FROM match_meta WHERE DATE(last_action_at) = ? AND resolved = 1 AND COALESCE(status, '') <> 'stale'",
     [today],
+  );
+  const activeRes = await db.get<{ count: number }>(
+    `SELECT COUNT(*) as count FROM matches m
+     JOIN ads a1 ON a1.id = m.offer_id
+     JOIN ads a2 ON a2.id = m.demand_id
+     LEFT JOIN match_meta mm ON mm.match_key = (COALESCE(a1.url, a1.id) || '__' || COALESCE(a2.url, a2.id))
+     WHERE COALESCE(mm.status, 'new') <> 'stale' AND COALESCE(mm.resolved, 0) = 0`,
   );
 
   return {
     newCount: newRes?.count || 0,
     contactedCount: contactedRes?.count || 0,
     closedCount: closedRes?.count || 0,
+    activeCount: activeRes?.count || 0,
   };
 };

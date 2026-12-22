@@ -21,6 +21,8 @@ export const normalizeDealState = (row: any) => ({
   autoFollowupEnabled: !!row.auto_followup_enabled,
 });
 
+// Deska obchodů: stejná definice aktivní shody jako pipeline
+// (meta status != 'stale', resolved = 0; terminální stavy zůstávají).
 export const getDealsBoard = async (): Promise<any[]> => {
   return queryAll<any>(
     `SELECT
@@ -36,6 +38,9 @@ export const getDealsBoard = async (): Promise<any[]> => {
      LEFT JOIN matches m ON EXISTS (SELECT 1 FROM ads x1 JOIN ads x2 ON x2.id = m.demand_id WHERE x1.id = m.offer_id AND ((COALESCE(x1.url,x1.id) || '__' || COALESCE(x2.url,x2.id)) = ds.match_key OR (m.offer_id || '__' || m.demand_id) = ds.match_key))
      LEFT JOIN ads a1 ON a1.id = m.offer_id
      LEFT JOIN ads a2 ON a2.id = m.demand_id
+     LEFT JOIN match_meta mm ON mm.match_key = ds.match_key
+     WHERE COALESCE(mm.status, 'new') <> 'stale'
+       AND (COALESCE(mm.resolved, 0) = 0 OR ds.state IN ('completed', 'cancelled'))
      ORDER BY ds.state_changed_at DESC`,
     [],
     `SELECT
@@ -51,6 +56,9 @@ export const getDealsBoard = async (): Promise<any[]> => {
      LEFT JOIN matches m ON EXISTS (SELECT 1 FROM ads x1 JOIN ads x2 ON x2.id = m.demand_id WHERE x1.id = m.offer_id AND ((COALESCE(x1.url,x1.id) || '__' || COALESCE(x2.url,x2.id)) = ds.match_key OR (m.offer_id || '__' || m.demand_id) = ds.match_key))
      LEFT JOIN ads a1 ON a1.id = m.offer_id
      LEFT JOIN ads a2 ON a2.id = m.demand_id
+     LEFT JOIN match_meta mm ON mm.match_key = ds.match_key
+     WHERE COALESCE(mm.status, 'new') <> 'stale'
+       AND (COALESCE(mm.resolved, false) = false OR ds.state IN ('completed', 'cancelled'))
      ORDER BY ds.state_changed_at DESC`,
     [],
   );
@@ -62,7 +70,7 @@ export const pipeline = async (_req: Request, res: Response): Promise<void> => {
   res.json({ pipeline: pipeline.map((item) => ({
     state: item.state,
     count: item.count,
-    contacted_count: allStates.filter((row) => row.state === item.state && row.last_contact_at).length,
+    contacted_count: item.contactedCount,
     avg_hours_since_contact: item.avgDaysInState ? item.avgDaysInState * 24 : 0,
   })), allStates: allStates.map(normalizeDealState) });
 };
@@ -74,7 +82,7 @@ export const pipelineBoard = async (_req: Request, res: Response): Promise<void>
     pipeline: pipeline.map((item) => ({
       state: item.state,
       count: item.count,
-      contacted_count: deals.filter((deal) => deal.state === item.state && deal.last_contact_at).length,
+      contacted_count: item.contactedCount,
       avg_hours_since_contact: item.avgDaysInState ? item.avgDaysInState * 24 : 0,
     })),
     deals: deals.map(normalizeDealBoardRow),
@@ -96,7 +104,7 @@ export const overview = async (_req: Request, res: Response): Promise<void> => {
     pipeline: pipeline.map((item) => ({
       state: item.state,
       count: item.count,
-      contacted_count: allStates.filter((row) => row.state === item.state && row.last_contact_at).length,
+      contacted_count: item.contactedCount,
       avg_hours_since_contact: item.avgDaysInState ? item.avgDaysInState * 24 : 0,
     })),
     allStates: allStates.map(normalizeDealState),

@@ -138,7 +138,7 @@ export const getStats = async (req: Request, res: Response): Promise<void> => {
     const stats = await getDailyMetaStats();
     res.json(stats);
   } catch (error) {
-    res.json({ resolvedCount: 0, newCount: 0, contactedCount: 0 });
+    res.json({ newCount: 0, contactedCount: 0, closedCount: 0, activeCount: 0 });
   }
 };
 

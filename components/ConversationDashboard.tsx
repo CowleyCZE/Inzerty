@@ -154,6 +154,10 @@ const ConversationDashboard: React.FC<ConversationDashboardProps> = ({ onDealCli
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
           <h3 className="text-lg font-semibold text-slate-200 mb-3">Poslední konverzace</h3>
+          <p className="text-xs text-slate-400 mb-3">
+            Zprávy na Bazoši se odesílají vždy ručně — aplikace umí připravit návrh zprávy
+            a evidovat konverzaci, ale sama na Bazoš nic neposílá (Bazoš nemá API pro zprávy).
+          </p>
           <div className="space-y-3 max-h-72 overflow-auto">
             {recentConversations.length === 0 && <div className="text-sm text-slate-500">Žádná data</div>}
             {recentConversations.map((row) => (

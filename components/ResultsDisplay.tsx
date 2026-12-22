@@ -93,7 +93,7 @@ const ResultsDisplay: React.FC<ResultsDisplayProps> = ({ matchedAds, isLoading }
       const res = await fetch('http://localhost:3001/reports/daily');
       if (res.ok) {
         const data = await res.json();
-        alert(`Denní report:\nNové: ${data.newCount}\nKontaktováno: ${data.contactedCount}\nUzavřeno: ${data.closedCount}`);
+        alert(`Denní report (dnes):\nNové: ${data.newCount}\nKontaktováno: ${data.contactedCount}\nUzavřeno: ${data.closedCount}\nAktivní shody celkem: ${data.activeCount ?? '?'}`);
       }
     } catch (e) {
       console.error('Report failed', e);

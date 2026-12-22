@@ -11,6 +11,9 @@ interface UseExportOptions {
 
 export const useExport = ({ filteredMatches, metaByMatch, defaultMeta, getMatchKey }: UseExportOptions) => {
   const STORAGE_KEY = 'inzerty_sheets_config_v1';
+  // apiKey/webhookUrl nemají žádnou předvyplněnou hodnotu: plní se jen
+  // z backend nastavení (maskovaně) nebo ručním zadáním v GUI a nikdy
+  // se neukládají do localStorage.
   const [sheetsConfig, setSheetsConfig] = useState({
     apiKey: '',
     spreadsheetId: '',
@@ -26,7 +29,13 @@ export const useExport = ({ filteredMatches, metaByMatch, defaultMeta, getMatchK
     try {
       const cached = localStorage.getItem(STORAGE_KEY);
       if (cached) {
-        setSheetsConfig((prev) => ({ ...prev, ...JSON.parse(cached) }));
+        // Tajemství z případné staré cache nikdy nepřebírat ani nedržet:
+        // apiKey/webhookUrl patří jen do backend nastavení.
+        const { apiKey: _cachedApiKey, webhookUrl: _cachedWebhookUrl, ...safeCached } = JSON.parse(cached);
+        setSheetsConfig((prev) => ({ ...prev, ...safeCached }));
+        if (_cachedApiKey || _cachedWebhookUrl) {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(safeCached));
+        }
         setExportSyncState('cached');
       }
     } catch {

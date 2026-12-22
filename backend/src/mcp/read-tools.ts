@@ -185,7 +185,7 @@ export const readTools: ToolDef[] = [
   },
   {
     name: 'inzerty_matches_stats', risk: 'R',
-    description: 'Denní statistika metadat shod: nové/kontaktované/uzavřené dnes.',
+    description: 'Statistika shod: nové/kontaktované/uzavřené dnes (denní čísla) + activeCount = aktivní shody celkem (status != stale, resolved=0).',
     schema: {},
     handler: async () => getDailyMetaStats(),
   },
@@ -216,7 +216,7 @@ export const readTools: ToolDef[] = [
   },
   {
     name: 'inzerty_deals_pipeline', risk: 'R',
-    description: 'Pipeline obchodů: počty v 8 stavech + deska obchodů (stránkovaná).' + UNTRUSTED,
+    description: 'Pipeline obchodů: počty v 8 stavech (jen aktivní shody: status != stale, resolved=0; terminální stavy zůstávají) + deska obchodů (stránkovaná).' + UNTRUSTED,
     schema: { ...page },
     handler: async (a) => {
       const pipeline = await getDealPipeline();
@@ -225,7 +225,7 @@ export const readTools: ToolDef[] = [
       return {
         pipeline: pipeline.map((item: any) => ({
           state: item.state, count: item.count,
-          contacted_count: deals.filter((d: any) => d.state === item.state && d.last_contact_at).length,
+          contacted_count: item.contactedCount,
           avg_hours_since_contact: item.avgDaysInState ? item.avgDaysInState * 24 : 0,
         })),
         deals: p.items, totalDeals: p.total, limit: p.limit, offset: p.offset,
@@ -618,7 +618,7 @@ export const readTools: ToolDef[] = [
   },
   {
     name: 'inzerty_report_daily', risk: 'R',
-    description: 'Denní report: nové/kontaktované/uzavřené shody dnes.',
+    description: 'Denní report: nové/kontaktované/uzavřené shody dnes + activeCount aktivních shod celkem (status != stale, resolved=0).',
     schema: {},
     handler: async () => getDailyMetaStats(),
   },
