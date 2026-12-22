@@ -1,0 +1,31 @@
+   name: CI
+   on:
+     push:
+       branches: [main]
+     pull_request:
+   jobs:
+     build:
+       runs-on: ubuntu-latest
+       steps:
+         - uses: actions/checkout@v4
+         - uses: actions/setup-node@v4
+           with:
+             node-version: 22
+             cache: npm
+             cache-dependency-path: |
+               package-lock.json
+               backend/package-lock.json
+         - name: Frontend závislosti
+           run: npm ci
+         - name: Backend závislosti
+           run: npm ci --prefix backend
+         - name: Typecheck backend
+           run: npm run typecheck --prefix backend
+         - name: Typecheck frontend
+           run: npm run typecheck
+         - name: Testy backend
+           run: npm test --prefix backend
+         - name: Testy frontend
+           run: npm test
+         - name: Build frontend
+           run: npm run build
