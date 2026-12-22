@@ -187,19 +187,18 @@ export const generateAIMessage = async (context: MessageContext): Promise<AIMess
 Generuj přirozenou lidskou zprávu pro ${side === 'seller' ? 'prodávajícího' : 'kupujícího'} na českém bazaru.
 
 Kontext obchodu:
-- Nabídka (co kupujeme): ${match.offer.title} za ${match.offer.price} (${match.offer.location})
-- Poptávka (co prodáváme): ${match.demand.title} za ${match.demand.price} (${match.demand.location})
-- Potenciální zisk: ${match.arbitrageScore} Kč
-- Podobnost: ${match.similarityScore}%
+- Nabídka: ${match.offer.title} za ${match.offer.price} (${match.offer.location})
+- Poptávka: ${match.demand.title} za ${match.demand.price} (${match.demand.location})
 
 ${side === 'seller' ? `
 Kontaktujeme PRODÁVAJÍCÍHO (${counterpart.title}):
-- Chceme koupit jeho telefon: ${counterpart.title}
-- Máme již zájemce který hledá: ${otherSide.title}
+- Vystupujeme jako KUPUJÍCÍ, který chce telefon pro sebe
+- Nikdy nezmiňovat prostředníka, dalšího zájemce ani přeprodej
 ` : `
 Kontaktujeme KUPUJÍCÍHO (${counterpart.title}):
-- Hledá: ${counterpart.title}
-- Máme k dispozici: ${otherSide.title}
+- Vystupujeme jako PRODÁVAJÍCÍ, který telefon vlastní a prodává
+- Nikdy nezmiňovat prostředníka ani že telefon teprve sháníme
+- Nabízený telefon: ${otherSide.title}
 - Naše cena: ${otherSide.price}
 `}
 
@@ -215,8 +214,8 @@ DŮLEŽITÉ POŽADAVKY:
 1. Zpráva musí znít lidsky, ne jako bot
 2. Nikdy nepoužívat fráze jako "Inzerty Bot", "automatizovaná zpráva", "AI"
 3. Být zdvořilý ale přímý
-4. ${side === 'seller' ? 'Prodat zájem - chci koupit jeho telefon' : 'Nabídnout konkrétní telefon který máme skladem'}
-5. Nezmiňovat osobní předání pokud to není nutné
+4. ${side === 'seller' ? 'Vystupovat jako kupující: zeptat se, zda je inzerát stále aktivní, na stav, kondici baterie, doklad o koupi a příslušenství' : 'Vystupovat jako prodávající: zeptat se, zda poptávka stále platí, a nabídnout telefon bez neověřených tvrzení o testování'}
+5. Nikdy nenabízet ani nezmiňovat osobní předání; předání vždy zasláním (dobírka/převod po domluvě)
 6. Maximálně ${channel === 'sms' ? '50 slov' : channel === 'bazos' ? '100 slov' : '150 slov'}
 
 Formát odpovědi JSON:
@@ -276,31 +275,30 @@ Formát odpovědi JSON:
 /**
  * Fallback zpráva když AI není dostupná
  */
-const generateFallbackMessage = (context: MessageContext): string => {
-  const { match, side, channel } = context;
+export const generateFallbackMessage = (context: MessageContext): string => {
+  const { match, side } = context;
   const counterpart = side === 'seller' ? match.offer : match.demand;
   const otherSide = side === 'seller' ? match.demand : match.offer;
 
+  // Vystupujeme vždy přímo: pro prodávajícího jako kupující, pro
+  // kupujícího jako prodávající. Nikdy nezmiňovat prostředníka ani
+  // osobní předání — předání je vždy zasláním.
   if (side === 'seller') {
     return `Dobrý den,
 
-mám zájem o Váš inzerát "${counterpart.title}" za ${counterpart.price}.
+je Váš inzerát "${counterpart.title}" za ${counterpart.price} stále aktivní? Měl bych o telefon zájem.
 
-Jsem vážný zájemce a mám již připraveného kupujícího.
+Můžete mi prosím napsat více o stavu telefonu, kondici baterie a zda máte doklad o koupi a původní příslušenství? Zaslal byste telefon na dobírku?
 
-Napište mi prosím více informací.
-
-Hezký den`;
+Děkuji a hezký den`;
   } else {
     return `Dobrý den,
 
-viděl jsem Váš inzerát "${counterpart.title}". Mám k dispozici ${otherSide.title} za ${otherSide.price}.
+platí stále Vaše poptávka "${counterpart.title}"? Prodávám ${otherSide.title} za ${otherSide.price}.
 
-Zařízení je plně funkční a testované.
+Rád Vám pošlu více informací a fotky. Telefon bych zaslal na dobírku, případně po domluvě jiným způsobem.
 
-Napište mi prosím, zda máte zájem.
-
-Hezký den`;
+Děkuji a hezký den`;
   }
 };
 
