@@ -1,5 +1,11 @@
 # Opravy a vylepšení – Inzerty (Český Inzertní Scraper UI / Bazoš Arbitráž)
 
+> [!WARNING]
+> **Historický dokument (označeno 2026-12-22).** Popisuje dřívější plán/stav
+> a nemusí odpovídat aktuálnímu kódu — tvrzení o hotových funkcích tu nejsou
+> ověřená. Aktuální stav: `README.md` a `docs/` (MCP nástroje:
+> `docs/mcp-tools.md`, manuální kroky: `docs/manualni-kroky.md`).
+
 Poslední aktualizace: 2026-11-29
 Legenda: [] nehotovo | [~] rozpracováno | [x] hotovo
 Priority: P1 kritické | P2 důležité | P3 vylepšení

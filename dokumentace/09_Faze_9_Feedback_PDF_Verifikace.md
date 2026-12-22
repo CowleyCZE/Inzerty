@@ -1,5 +1,11 @@
 # ✅ Fáze 9 - DOKONČENO: Zbývající Funkce
 
+> [!WARNING]
+> **Historický dokument (označeno 2026-12-22).** Popisuje dřívější plán/stav
+> a nemusí odpovídat aktuálnímu kódu — tvrzení o hotových funkcích tu nejsou
+> ověřená. Aktuální stav: `../README.md` a `../docs/` (MCP nástroje:
+> `../docs/mcp-tools.md`, manuální kroky: `../docs/manualni-kroky.md`).
+
 **Datum dokončení**: 2026-03-12  
 **Dokončené funkce**: 4/4  
 **Čas implementace**: ~5h

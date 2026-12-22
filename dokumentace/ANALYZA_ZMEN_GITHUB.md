@@ -1,5 +1,11 @@
 # 📊 Analýza změn z GitHubu
 
+> [!WARNING]
+> **Historický dokument (označeno 2026-12-22).** Popisuje dřívější plán/stav
+> a nemusí odpovídat aktuálnímu kódu — tvrzení o hotových funkcích tu nejsou
+> ověřená. Aktuální stav: `../README.md` a `../docs/` (MCP nástroje:
+> `../docs/mcp-tools.md`, manuální kroky: `../docs/manualni-kroky.md`).
+
 **Datum**: 2026-03-14  
 **Commit**: `ab089e0` - "Debugging a stabilizace backendu"  
 **Předchozí commit**: `6dbe203` - "Kompletní implementace všech 33 funkcí"

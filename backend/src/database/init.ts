@@ -57,10 +57,11 @@ export const initDb = async (): Promise<void> => {
 
     for (const ddl of EXTRA_TABLES_PG) await pool.query(ddl);
 
-    // Check if pgvector is available
+    // Check if pgvector is available (dotaz uspěje i bez extension —
+    // rozhoduje počet vrácených řádků, ne absence chyby)
     try {
-      await pool.query('SELECT * FROM pg_extension WHERE extname = \'vector\'');
-      pgVectorReady = true;
+      const ext = await pool.query('SELECT * FROM pg_extension WHERE extname = \'vector\'');
+      pgVectorReady = (ext.rows?.length ?? 0) > 0;
     } catch {
       pgVectorReady = false;
     }

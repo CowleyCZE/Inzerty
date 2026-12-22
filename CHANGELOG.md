@@ -7,6 +7,30 @@ a projekt dodržuje [Semantic Versioning](https://semver.org/lang/cs/).
 
 ## [Nevydané]
 
+### Přidáno (2026-12-21 až 2026-12-22)
+- **MCP server pro AI agenty**: endpoint `POST /mcp` (Streamable HTTP) se 112
+  nástroji `inzerty_*` ve třídách rizika R/W/X/D, scopes podle klíče,
+  dvoufázové mazání a vzdálená aktualizace backendu; katalog `docs/mcp-tools.md`.
+- **Bezpečnost a provoz**: autentizace API, maskování tajemství, joby pro
+  dlouhé operace, audit log, poctivé chyby integrací (alerty, Sheets webhook,
+  SMTP), `docs/manualni-kroky.md` pro ruční kroky provozovatele.
+- **GUI**: zapojení dříve mrtvých komponent (konfigurace vč. plného rescanu,
+  detail obchodu, schůzky, fraud/priority panely), nastavení ukládané na
+  backend místo localStorage.
+- **Testy**: přímé testy kontrolerů negotiation/meeting/priority/fraud,
+  konfigurace připojení k databázi a záložky Automation/Nastavení.
+
+### Změněno
+- **PostgreSQL je experimentální režim** (výchozí a podporovaná je SQLite):
+  bez integračních testů a živého ověření, viz README. Detekce pgvector
+  extension opravena na kontrolu vrácených řádků.
+- **Dokumentace srovnána s kódem**: README (počet MCP nástrojů, skutečný
+  výchozí Ollama model, neimplementovaná proxy rotace a scheduler),
+  historické plány v `dokumentace/`, `todo.md`, `opravy-todo.md`,
+  `IMPLEMENTATION_AUDIT.md` a `refaktorovani/` označeny jako historické.
+- Záložka Automation/Nastavení už nemá falešné přepínače — poctivě říká, že
+  automatizace není implementovaná, a odkazuje na skutečné panely nastavení.
+
 ### Opraveno
 - **Tests**: Přidána chybějící `saveMatchMeta` funkce do mocku v `matching.service.test.ts` - oprava selhávajícího testu "matches ad perfectly when demand and offer match".
 

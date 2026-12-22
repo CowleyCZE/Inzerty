@@ -1,5 +1,11 @@
 # 🔄 Auto Negotiation - Část 1: Nastavení a Stats
 
+> [!WARNING]
+> **Historický dokument (označeno 2026-12-22).** Popisuje dřívější plán/stav
+> a nemusí odpovídat aktuálnímu kódu — tvrzení o hotových funkcích tu nejsou
+> ověřená. Aktuální stav: `../README.md` a `../docs/` (MCP nástroje:
+> `../docs/mcp-tools.md`, manuální kroky: `../docs/manualni-kroky.md`).
+
 ## 📋 Přehled implementace
 
 **Datum**: 2026-03-12  

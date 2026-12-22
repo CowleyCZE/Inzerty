@@ -14,8 +14,24 @@ const require = createRequire(import.meta.url);
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-type DbClient = 'sqlite' | 'postgres';
-const DB_CLIENT: DbClient = process.env.DB_CLIENT === 'postgres' ? 'postgres' : 'sqlite';
+export type DbClient = 'sqlite' | 'postgres';
+
+/**
+ * Výběr databázového klienta z env. PostgreSQL je experimentální režim
+ * (bez živého ověření a integračních testů) — výchozí a podporovaná je
+ * SQLite. Jen přesná hodnota `postgres` přepne na PostgreSQL, cokoli
+ * jiného (včetně prázdné hodnoty) znamená SQLite.
+ */
+export const resolveDbClient = (env: NodeJS.ProcessEnv = process.env): DbClient =>
+  env.DB_CLIENT === 'postgres' ? 'postgres' : 'sqlite';
+
+/** Connection string pro PostgreSQL; bez DATABASE_URL poctivě selže. */
+export const getPgConnectionString = (env: NodeJS.ProcessEnv = process.env): string => {
+  if (!env.DATABASE_URL) throw new Error('DB_CLIENT=postgres vyžaduje DATABASE_URL v backend/.env.');
+  return env.DATABASE_URL;
+};
+
+const DB_CLIENT: DbClient = resolveDbClient();
 
 let sqliteDb: Database | null = null;
 let postgresPool: any = null;
@@ -49,7 +65,7 @@ export const getPgPool = (): any => {
   }
 
   postgresPool = new Pool({
-    connectionString: (() => { if (!process.env.DATABASE_URL) throw new Error('DB_CLIENT=postgres vyžaduje DATABASE_URL v backend/.env.'); return process.env.DATABASE_URL; })(),
+    connectionString: getPgConnectionString(),
   });
   return postgresPool;
 };

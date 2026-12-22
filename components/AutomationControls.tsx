@@ -17,9 +17,6 @@ interface AutomationControlsProps {
 
 const AutomationControls: React.FC<AutomationControlsProps> = ({ onNavigate }) => {
   const [activeTab, setActiveTab] = useState<'fraud' | 'analytics' | 'priority' | 'pipeline' | 'meetings' | 'negotiation' | 'history' | 'email' | 'settings'>('fraud');
-  const [autoFollowUpEnabled, setAutoFollowUpEnabled] = useState(true);
-  const [autoFraudDetectionEnabled, setAutoFraudDetectionEnabled] = useState(true);
-  const [autoNegotiationEnabled, setAutoNegotiationEnabled] = useState(false);
 
   return (
     <div className="space-y-6">
@@ -143,114 +140,43 @@ const AutomationControls: React.FC<AutomationControlsProps> = ({ onNavigate }) =
       )}
 
       {activeTab === 'settings' && (
-        <div className="bg-slate-800 rounded-xl p-6 border border-slate-700 space-y-6">
+        <div className="bg-slate-800 rounded-xl p-6 border border-slate-700 space-y-4">
           <h3 className="text-lg font-semibold text-slate-200">Automatizace</h3>
-
-          {/* Auto Follow-up */}
-          <div className="flex items-center justify-between p-4 bg-slate-900 rounded-lg">
-            <div>
-              <div className="font-medium text-slate-200">📧 Auto Follow-up</div>
-              <div className="text-sm text-slate-400">Automatické připomínky po 24/48 hodinách</div>
-            </div>
-            <button
-              onClick={() => setAutoFollowUpEnabled(!autoFollowUpEnabled)}
-              className={`relative w-14 h-7 rounded-full transition-colors ${
-                autoFollowUpEnabled ? 'bg-green-600' : 'bg-slate-600'
-              }`}
-            >
-              <div
-                className={`absolute top-1 w-5 h-5 bg-white rounded-full transition-transform ${
-                  autoFollowUpEnabled ? 'left-8' : 'left-1'
-                }`}
-              ></div>
-            </button>
-          </div>
-
-          {/* Auto Fraud Detection */}
-          <div className="flex items-center justify-between p-4 bg-slate-900 rounded-lg">
-            <div>
-              <div className="font-medium text-slate-200">🚨 Auto Fraud Detection</div>
-              <div className="text-sm text-slate-400">AI analýza inzerátů na podvody</div>
-            </div>
-            <button
-              onClick={() => setAutoFraudDetectionEnabled(!autoFraudDetectionEnabled)}
-              className={`relative w-14 h-7 rounded-full transition-colors ${
-                autoFraudDetectionEnabled ? 'bg-green-600' : 'bg-slate-600'
-              }`}
-            >
-              <div
-                className={`absolute top-1 w-5 h-5 bg-white rounded-full transition-transform ${
-                  autoFraudDetectionEnabled ? 'left-8' : 'left-1'
-                }`}
-              ></div>
-            </button>
-          </div>
-
-          {/* Auto Negotiation */}
-          <div className="flex items-center justify-between p-4 bg-slate-900 rounded-lg">
-            <div>
-              <div className="font-medium text-slate-200">💰 Auto Negotiation</div>
-              <div className="text-sm text-slate-400">AI vyjednávání cen a counter-offers</div>
-            </div>
-            <button
-              onClick={() => setAutoNegotiationEnabled(!autoNegotiationEnabled)}
-              className={`relative w-14 h-7 rounded-full transition-colors ${
-                autoNegotiationEnabled ? 'bg-green-600' : 'bg-slate-600'
-              }`}
-            >
-              <div
-                className={`absolute top-1 w-5 h-5 bg-white rounded-full transition-transform ${
-                  autoNegotiationEnabled ? 'left-8' : 'left-1'
-                }`}
-              ></div>
-            </button>
-          </div>
-
-          {/* Additional Settings */}
-          <div className="border-t border-slate-700 pt-6 space-y-4">
-            <h4 className="font-medium text-slate-300">Pokročilá nastavení</h4>
-
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm text-slate-400 mb-1">Minimální zisk (Kč)</label>
-                <input
-                  type="number"
-                  defaultValue={1000}
-                  className="w-full bg-slate-700 border border-slate-600 text-slate-100 rounded-lg px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-sm text-slate-400 mb-1">Fraud threshold</label>
-                <select
-                  defaultValue={50}
-                  className="w-full bg-slate-700 border border-slate-600 text-slate-100 rounded-lg px-3 py-2 text-sm"
-                >
-                  <option value={30}>Low (30)</option>
-                  <option value={50}>Medium (50)</option>
-                  <option value={70}>High (70)</option>
-                  <option value={80}>Critical (80)</option>
-                </select>
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-sm text-slate-400 mb-1">Watchlist expirace (dny)</label>
-              <input
-                type="number"
-                defaultValue={90}
-                className="w-full bg-slate-700 border border-slate-600 text-slate-100 rounded-lg px-3 py-2 text-sm"
-              />
-            </div>
-          </div>
-
-          {/* Save Button */}
-          <div className="flex justify-end pt-4">
-            <button
-              onClick={() => alert('Nastavení uloženo!')}
-              className="px-6 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg font-medium transition-colors"
-            >
-              Uložit nastavení
-            </button>
+          <p className="text-sm text-slate-300">
+            Automatické přepínače (auto follow-up, auto fraud detection, auto
+            negotiation) zatím <strong>nejsou implementované</strong> — backend
+            pro ně nemá žádné nastavení ani scheduler, takže tu nejsou žádné
+            přepínače, které by předstíraly uložení. Automatizace se zapne až
+            po schválení limitů (návrh je v <code>docs/manualni-kroky.md</code>).
+          </p>
+          <div className="text-sm text-slate-400 space-y-2">
+            <p>Skutečná nastavení, která se ukládají na backend, jsou v záložkách:</p>
+            <ul className="list-disc list-inside space-y-1">
+              <li>
+                <button onClick={() => setActiveTab('fraud')} className="text-sky-400 hover:underline">
+                  Fraud Detection
+                </button>{' '}
+                — prahové hodnoty rizika a reputace prodejců
+              </li>
+              <li>
+                <button onClick={() => setActiveTab('negotiation')} className="text-sky-400 hover:underline">
+                  Vyjednávání
+                </button>{' '}
+                — automatické vyjednávání (zapnutí, minimální zisk, limity kol)
+              </li>
+              <li>
+                <button onClick={() => setActiveTab('priority')} className="text-sky-400 hover:underline">
+                  Priority
+                </button>{' '}
+                — váhy prioritního skóre
+              </li>
+              <li>
+                <button onClick={() => setActiveTab('email')} className="text-sky-400 hover:underline">
+                  Email
+                </button>{' '}
+                — nastavení e-mailových alertů
+              </li>
+            </ul>
           </div>
         </div>
       )}

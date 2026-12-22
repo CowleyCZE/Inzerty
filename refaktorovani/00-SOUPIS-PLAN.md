@@ -1,5 +1,11 @@
 # 📋 Souhrnný plán refaktorování projektu
 
+> [!WARNING]
+> **Historický dokument (označeno 2026-12-22).** Popisuje dřívější plán/stav
+> a nemusí odpovídat aktuálnímu kódu — tvrzení o hotových funkcích tu nejsou
+> ověřená. Aktuální stav: `../README.md` a `../docs/` (MCP nástroje:
+> `../docs/mcp-tools.md`, manuální kroky: `../docs/manualni-kroky.md`).
+
 ## 🎯 Přehled
 
 Tento dokument shrnuje plány refaktorování pro všechny velké soubory (>250 řádků) v projektu "Český Inzertní Scraper UI".

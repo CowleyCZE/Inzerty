@@ -20,18 +20,20 @@ Webová aplikace pro **scrapování, ukládání a porovnávání inzerátů** m
 
 ### ✅ Autonomní AI Vyjednávání
 
-- AI analyzuje sentiment obdržených zpráv a extrahuje nabídky.
-- Automatické generování optimálních protinávrhů podle situace na trhu (Recommendation Engine).
+- Heuristika (regex, ne AI) analyzuje sentiment obdržených zpráv a extrahuje nabídky.
+- Generování protinávrhů podle limitů zisku a historie vyjednávání. Automatické
+  vyjednávání je ve výchozím stavu vypnuté a zprávy na Bazoši se odesílají ručně.
 
 ### ✅ Fraud Detection & Bezpečnost
 
-- Skórování rizika podvodu pomocí AI (15+ detekovaných varovných signálů).
-- Automatické spravování Watchlistu podezřelých prodejců na základě rizikového skóre.
+- Heuristické skórování rizika podvodu (cena, podezřelá slova, konverzace, reputace).
+- Kritické riziko automaticky přidá prodejce na Watchlist.
 
 ### ✅ Plánovač schůzek a Kalendář
 
 - Šablonové návrhy míst k předání podle města (Google Places není připojené, vyžaduje API klíč).
-- Systém automatických upomínek a přímý iCal export plánovaných událostí.
+- Ručně odesílané připomínky do GUI (WebSocket) a přímý iCal export plánovaných událostí.
+  Automatický scheduler upomínek zatím není implementovaný.
 
 ### ✅ Inkrementální scraping
 
@@ -45,12 +47,13 @@ Webová aplikace pro **scrapování, ukládání a porovnávání inzerátů** m
 - Rotace `User-Agent` headers
 - Náhodné zpoždění mezi požadavky
 - Retry logika + exponenciální backoff + jitter pro chyby (`429/5xx/408` a síťové chyby)
-- Volitelná **proxy rotace** přes `SCRAPER_PROXY_URLS`
+- Proxy rotace **není implementovaná** — `SCRAPER_PROXY_URLS` v nastavení jen
+  generuje úryvek do `.env`, scraper proměnnou nečte.
 
 ### ✅ Porovnání inzerátů (AI / bez AI)
 
 - **Lokální keyword režim** – základní textové porovnání
-- **AI režim** – využívá Ollama (`llama3.2:1b`) s embeddingy pro pokročilé porovnání
+- **AI režim** – využívá Ollama embeddingy (výchozí model `all-minilm:22m`) pro porovnání
 - **Auto režim** – automaticky se přepíná podle dostupnosti Ollama
 
 ### ✅ Arbitrážní skóre
@@ -59,11 +62,12 @@ Webová aplikace pro **scrapování, ukládání a porovnávání inzerátů** m
 - Frontend umí filtrovat minimální zisk
 - Řazení výsledků podle výnosnosti
 
-### ✅ Škálování přes PostgreSQL + pgvector
+### ⚠️ PostgreSQL + pgvector (experimentální)
 
-- **Výchozí režim:** SQLite (bezstarostné spuštění bez konfigurace)
-- **Volitelně:** PostgreSQL s pgvector pro výpočty podobnosti přímo v databázi
-- `DB_CLIENT=postgres` + `DATABASE_URL` pro přepnutí
+- **Výchozí a podporovaný režim:** SQLite (bezstarostné spuštění bez konfigurace)
+- **Experimentálně:** PostgreSQL (`DB_CLIENT=postgres` + `DATABASE_URL`), volitelně
+  pgvector pro výpočty podobnosti přímo v databázi. Režim nemá integrační testy
+  ani živé ověření — viz varování v sekci Konfigurace.
 
 ---
 
@@ -73,8 +77,8 @@ Webová aplikace pro **scrapování, ukládání a porovnávání inzerátů** m
 |--------|-------|
 | **Frontend** | React 19, TypeScript, Vite |
 | **Backend** | Node.js, Express, Axios, Cheerio |
-| **Databáze** | SQLite (default), PostgreSQL (volitelně) |
-| **AI** | Ollama (llama3.2:1b) |
+| **Databáze** | SQLite (default), PostgreSQL (experimentální) |
+| **AI** | Ollama (výchozí `all-minilm:22m`, jen embeddingy) |
 | **Jazyk** | TypeScript (97.9%) |
 
 ---
@@ -136,15 +140,15 @@ npm run dev
 Aplikace obsahuje automatizované testy pro backend i frontend.
 
 ```bash
-# Spuštění všech testů najednou (z rootu projektu)
+# Frontend testy (z rootu projektu)
 npm test
 
-# Sledování změn v testech (watch mode)
-cd backend && npm run test:watch
+# Backend testy
+npm test --prefix backend
 
-# Generování reportu pokrytí kódu (coverage)
-# (vyžaduje dříve spuštěnou instalaci backend závislostí)
-npm run test:coverage
+# Typecheck a build
+npm run typecheck && npm run typecheck --prefix backend
+npm run build
 ```
 
 ---
@@ -197,9 +201,18 @@ Všechny nastavení se provádějí přes **environment proměnné** v souboru `
 # Aplikace automaticky použije SQLite databázi: backend/inzerty.db
 ```
 
-### 2️⃣ PostgreSQL (volitelné)
+### 2️⃣ PostgreSQL (experimentální, nedoporučeno pro ostrý provoz)
 
-Pokud chcete používat PostgreSQL místo SQLite:
+> [!WARNING]
+> PostgreSQL režim je **experimentální**: kód existuje, ale nemá integrační
+> testy proti živé databázi a nebyl živě ověřený. Výchozí a podporovaná je
+> SQLite. Přepnutí znamená prázdnou novou databázi — data se ze SQLite
+> automaticky nemigrují, zálohy SQLite (`backend/backups/`) v PG režimu
+> nevznikají a některé dotazy můžou selhat na rozdílech dialektů. Rozhodnutí
+> o přechodu je na provozovateli; před přepnutím si zálohujte SQLite soubor
+> a počítejte s návratem přes `DB_CLIENT=sqlite`.
+
+Pokud přesto chcete vyzkoušet PostgreSQL místo SQLite:
 
 #### Instalace PostgreSQL (Linux/macOS)
 
@@ -255,13 +268,14 @@ GRANT ALL ON SCHEMA public TO inzerty_user;
 Vytvořte nebo upravte soubor `backend/.env`:
 
 ```bash
-# Databáze
+# Databáze (experimentální režim, viz varování výše)
 DB_CLIENT=postgres
 DATABASE_URL="postgresql://inzerty_user:tvoje_hesla@localhost:5432/inzerty"
 
-# Volitelně: Pokud chcete pgvector pro AI podobnosti
-# ENABLE_PGVECTOR=true
 ```
+
+pgvector se detekuje automaticky podle nainstalované extension `vector`
+v databázi; proměnná `ENABLE_PGVECTOR` se v kódu nečte.
 
 #### Instalace pgvector (pokročilé)
 
@@ -279,12 +293,6 @@ CREATE EXTENSION IF NOT EXISTS vector;
 
 # Ověření:
 SELECT * FROM pg_extension WHERE extname = 'vector';
-```
-
-Pak v `backend/.env` aktivujte:
-
-```bash
-ENABLE_PGVECTOR=true
 ```
 
 ---
@@ -305,7 +313,7 @@ Pokud chcete používat AI pro inteligentní porovnání inzerátů:
 ```bash
 # Ollama by měla být spuštěna na pozadí
 # Stáhněte a spusťte model
-ollama pull llama3.2:1b
+ollama pull all-minilm:22m
 ollama serve
 # Běží na http://localhost:11434
 ```
@@ -315,7 +323,7 @@ ollama serve
 ```bash
 # V backend/.env
 OLLAMA_URL="http://localhost:11434"
-OLLAMA_MODEL="llama3.2:1b"
+OLLAMA_MODEL="all-minilm:22m"
 
 # Volitelně: režim porovnání
 # MODE=ai        # Pouze AI porovnání
@@ -332,42 +340,12 @@ curl http://localhost:11434/api/tags
 
 ---
 
-### 4️⃣ Proxy pool pro scraper (volitelné)
+### 4️⃣ Proxy pool pro scraper (neimplementováno)
 
-Pokud chcete rotovat proxy servery pro scraping:
-
-### Konfigurace v .e
-
-```bash
-# Backend/.env
-SCRAPER_PROXY_URLS="http://user:pass@proxy1:8080,http://proxy2:8080,socks5://proxy3:1080"
-```
-
-#### Příklady proxy formátů
-
-```bash
-# HTTP proxy
-SCRAPER_PROXY_URLS="http://10.0.0.1:8080"
-
-# HTTP proxy s autentizací
-SCRAPER_PROXY_URLS="http://username:password@proxy.example.com:8080"
-
-# Více proxy (oddělené čárkou)
-SCRAPER_PROXY_URLS="http://proxy1:8080,http://proxy2:8080,http://proxy3:8080"
-
-# SOCKS5 proxy
-SCRAPER_PROXY_URLS="socks5://proxy.example.com:1080"
-
-# Mix různých typů
-SCRAPER_PROXY_URLS="http://proxy1:8080,socks5://proxy2:1080,http://user:pass@proxy3:8080"
-```
-
-#### Testování proxy
-
-```bash
-# Otestujte, zda proxy fungují
-curl -x http://user:pass@proxy:8080 https://www.baos.cz
-```
+Proxy rotace zatím **není implementovaná**: nastavení v GUI umí vygenerovat
+úryvek `SCRAPER_PROXY_URLS=...` do `.env`, ale scraper tuhle proměnnou nečte
+a všechny požadavky jdou přímo. Nepoužívejte ji jako funkční ochranu proti
+rate limitům; ohleduplná frekvence scrapingu je na provozovateli.
 
 ---
 
@@ -381,13 +359,13 @@ Vytvořte soubor `backend/.env` s následujícím obsahem:
 # DB_CLIENT=sqlite
 # DATABASE_URL=./inzerty.db
 
-# PostgreSQL (volitelné)
-DB_CLIENT=postgres
-DATABASE_URL="postgresql://inzerty_user:tvoje_hesla@localhost:5432/inzerty"
+# PostgreSQL (experimentální — výchozí je SQLite, viz varování výše)
+# DB_CLIENT=postgres
+# DATABASE_URL="postgresql://inzerty_user:tvoje_hesla@localhost:5432/inzerty"
 
 # ===== OLLAMA (AI) =====
 OLLAMA_URL="http://localhost:11434"
-OLLAMA_MODEL="llama3.2:1b"
+OLLAMA_MODEL="all-minilm:22m"
 # MODE=auto  # auto, ai, keyword
 
 # ===== PROXY (volitelné) =====
@@ -433,15 +411,10 @@ curl http://localhost:11434/api/tags
 ollama serve
 ```
 
-### Proxy nefungují
+##### Proxy nefungují
 
-```bash
-# Otestujte proxy bez aplikace
-curl -x http://proxy:8080 https://www.google.com
-
-# Ověřte formát v .env (bez uvozovek, pokud není mezera)
-SCRAPER_PROXY_URLS=http://proxy1:8080,http://proxy2:8080
-```
+Proxy rotace není implementovaná (viz výše) — `SCRAPER_PROXY_URLS` scraper
+nečte, takže nastavení proxy nemá žádný účinek.
 
 ---
 
@@ -479,14 +452,14 @@ Máte problém? Otevřete [Issue](https://github.com/CowleyCZE/Inzerty/issues) n
   při `NODE_ENV=production` se ignoruje.
 - Zprávy na Bazoši se odesílají vždy ručně — aplikace připraví návrh zprávy
   a eviduje konverzaci, sama na Bazoš nic neposílá (žádné API).
-- Známá omezení: zrušení jobu je kooperativní (mezi kroky, ne uprostřed HTTP požadavku scraperu); embedding-only Ollama model (`all-minilm:22m`) neumí generovat text — AI zprávy pak vrací označený `source: "fallback"`.
+- Známá omezení: zrušení jobu je kooperativní (mezi kroky, ne uprostřed HTTP požadavku scraperu); embedding-only Ollama model (`all-minilm:22m`) neumí generovat text — AI zprávy pak vrací označený `source: "fallback"`. PostgreSQL režim je experimentální (bez integračních testů a živého ověření), proxy rotace a automatický scheduler nejsou implementované. Historické plány v `dokumentace/`, `todo.md` a `opravy-todo.md` neodpovídají aktuálnímu kódu — aktuální je README a `docs/`.
 
 ---
 
 ## 🤖 MCP server pro AI agenty (fáze 2+3, R/W/X/D nástroje)
 
-Backend vystavuje MCP endpoint `POST /mcp` (Streamable HTTP, stateless) se 111
-nástroji `inzerty_*`: R čtení (60), W zápis (42), X externí dopad (5, rate
+Backend vystavuje MCP endpoint `POST /mcp` (Streamable HTTP, stateless) se 112
+nástroji `inzerty_*`: R čtení (60), W zápis (42), X externí dopad (6, rate
 limity), D destruktivní (4, dvoufázově přes confirm_token, před mazáním
 záloha). Zápisy podporují `idempotency_key`, dlouhé operace běží jako joby.
 Katalog: `docs/mcp-tools.md`. Propojení s Muse přes Tailscale:
