@@ -22,11 +22,10 @@ const App = () => {
   const [view, setView] = useState<AppView>('dashboard');
 
   // 1. Config & Alerts
-  const { 
-    config, setConfig, 
-    alertsConfig,
-    progress, setProgress, 
-    handleSaveSettings, handleClearDatabase 
+  const {
+    config, setConfig,
+    progress, setProgress,
+    handleSaveSettings, saveSignature, handleClearDatabase
   } = useConfig();
 
   // 2. Ollama state
@@ -127,6 +126,12 @@ const App = () => {
             lastScrapeDuration={lastScrapeDuration}
             handleCompareStoredAds={handleCompareStoredAds}
             handleExportMatches={handleExportMatches}
+            config={config}
+            setConfig={setConfig}
+            onStartScraping={handleStartScraping}
+            onSaveConfig={() => { handleSaveSettings(config).catch(() => undefined); }}
+            signature={config.signature || ''}
+            onSignatureChange={saveSignature}
           />
         ) : view === 'results' ? (
           <MatchesViewer />
@@ -135,7 +140,7 @@ const App = () => {
         ) : view === 'conversations' ? (
           <ConversationDashboard />
         ) : view === 'calendar' ? (
-          <FollowUpCalendar alertsConfig={alertsConfig} />
+          <FollowUpCalendar />
         ) : (
           <SettingsPage 
             config={config} 

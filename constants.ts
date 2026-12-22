@@ -11,8 +11,6 @@ export const AD_TYPE_OPTIONS = [
 
 export const ITEM_COUNT_OPTIONS = [5, 10, 15];
 
-export const GEMINI_MODEL_TEXT = 'gemini-2.5-flash';
-
 export const ETHICAL_GUIDELINES = {
   title: "Etické Zásady Scrapování",
   points: [

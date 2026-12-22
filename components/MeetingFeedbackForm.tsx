@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { apiFetch } from '../services/apiClient';
 
 interface MeetingFeedbackFormProps {
   matchKey: string;
@@ -24,7 +25,7 @@ const MeetingFeedbackForm: React.FC<MeetingFeedbackFormProps> = ({ matchKey, onS
     setSubmitting(true);
 
     try {
-      const response = await fetch('http://localhost:3001/meeting/feedback', {
+      const response = await apiFetch('/meeting/feedback', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -46,6 +47,8 @@ const MeetingFeedbackForm: React.FC<MeetingFeedbackFormProps> = ({ matchKey, onS
           location_rating: 5,
         });
         onSubmit?.();
+      } else {
+        alert(`❌ Odeslání feedbacku selhalo (HTTP ${response.status})`);
       }
     } catch (error) {
       alert('❌ Chyba při odesílání feedbacku');

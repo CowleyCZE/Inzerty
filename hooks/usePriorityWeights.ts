@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { apiFetch } from '../services/apiClient';
 
 export interface PriorityWeights {
   profit_weight: number;
@@ -32,7 +33,7 @@ export const usePriorityWeights = (onWeightsChange?: (weights: PriorityWeights) 
   const loadWeights = async () => {
     try {
       setLoading(true);
-      const response = await fetch('http://localhost:3001/priority/weights');
+      const response = await apiFetch('/priority/weights');
       if (response.ok) {
         const data = await response.json();
         if (data.weights) setWeights(data.weights);
@@ -53,7 +54,7 @@ export const usePriorityWeights = (onWeightsChange?: (weights: PriorityWeights) 
 
     setSaving(true);
     try {
-      const response = await fetch('http://localhost:3001/priority/weights', {
+      const response = await apiFetch('/priority/weights', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(weights),

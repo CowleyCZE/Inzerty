@@ -5,6 +5,14 @@ import React from 'react';
 
 // Mocking any global things if needed
 vi.mock('./components/useWebSocket', () => ({
+  default: () => ({
+    connected: false,
+    notifications: [],
+    unreadCount: 0,
+    markAsRead: vi.fn(),
+    markAllAsRead: vi.fn(),
+    clearNotifications: vi.fn(),
+  }),
   useWebSocket: () => ({
     lastMessage: null,
     readyState: 1,

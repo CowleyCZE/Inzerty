@@ -171,6 +171,14 @@ export interface Config {
   };
   // Multi-platform support
   enabledPlatforms?: AdSource[];
+  // Podpis do šablon zpráv (perzistentně na backendu přes /settings)
+  signature?: string;
+  // Pomocné volby pro .env snippet v nastavení (bez tajemství)
+  envPrefs?: {
+    usePostgres: boolean;
+    ollamaUrl: string;
+    useProxy: boolean;
+  };
 }
 
 

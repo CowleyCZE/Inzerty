@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { apiFetch } from '../services/apiClient';
 
 interface NegotiationInterfaceProps {
   matchKey: string;
@@ -34,7 +35,7 @@ const NegotiationInterface: React.FC<NegotiationInterfaceProps> = ({
   const calculateOptimalOffer = async () => {
     setLoading(true);
     try {
-      const response = await fetch('http://localhost:3001/negotiation/calculate', {
+      const response = await apiFetch('/negotiation/calculate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -63,7 +64,7 @@ const NegotiationInterface: React.FC<NegotiationInterfaceProps> = ({
 
     setLoading(true);
     try {
-      const response = await fetch('http://localhost:3001/negotiation/counter', {
+      const response = await apiFetch('/negotiation/counter', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -79,7 +80,7 @@ const NegotiationInterface: React.FC<NegotiationInterfaceProps> = ({
         onNegotiationComplete?.(data);
 
         // Save to history
-        await fetch('http://localhost:3001/negotiation/save', {
+        await apiFetch('/negotiation/save', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({

@@ -7,6 +7,9 @@ import PriorityDashboard from './PriorityDashboard';
 import MeetingReminders from './MeetingReminders';
 import DealPipelineBoard from './DealPipelineBoard';
 import EmailSettingsPanel from './EmailSettingsPanel';
+import FraudThresholdsPanel from './FraudThresholdsPanel';
+import SellerReputationPanel from './SellerReputationPanel';
+import PriorityWeightsPanel from './PriorityWeightsPanel';
 
 interface AutomationControlsProps {
   onNavigate?: (view: string) => void;
@@ -101,7 +104,11 @@ const AutomationControls: React.FC<AutomationControlsProps> = ({ onNavigate }) =
 
       {/* Tab Content */}
       {activeTab === 'fraud' && (
-        <FraudDashboard />
+        <div className="space-y-6">
+          <FraudDashboard />
+          <FraudThresholdsPanel />
+          <SellerReputationPanel />
+        </div>
       )}
 
       {activeTab === 'analytics' && (
@@ -109,7 +116,10 @@ const AutomationControls: React.FC<AutomationControlsProps> = ({ onNavigate }) =
       )}
 
       {activeTab === 'priority' && (
-        <PriorityDashboard />
+        <div className="space-y-6">
+          <PriorityDashboard />
+          <PriorityWeightsPanel />
+        </div>
       )}
 
       {activeTab === 'pipeline' && (

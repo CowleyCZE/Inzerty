@@ -1,4 +1,7 @@
 import React, { useEffect, useState } from 'react';
+import DealStateTracker from './DealStateTracker';
+import NegotiationInterface from './NegotiationInterface';
+import { apiFetch } from '../services/apiClient';
 
 interface DealState {
   match_key: string;
@@ -37,6 +40,9 @@ const ConversationDashboard: React.FC<ConversationDashboardProps> = ({ onDealCli
   const [filterState, setFilterState] = useState<string>('all');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [selectedMatchKey, setSelectedMatchKey] = useState<string | null>(null);
+  const [selectedPrices, setSelectedPrices] = useState<{ offerPrice: number; demandPrice: number } | null>(null);
+  const [pricesNote, setPricesNote] = useState<string>('');
 
   useEffect(() => {
     fetchPipeline();
@@ -47,7 +53,7 @@ const ConversationDashboard: React.FC<ConversationDashboardProps> = ({ onDealCli
   const fetchPipeline = async () => {
     try {
       setError(null);
-      const response = await fetch('http://localhost:3001/deals/overview');
+      const response = await apiFetch('/deals/overview');
       if (response.ok) {
         const data = await response.json() as OverviewResponse;
         setPipeline(data.pipeline || []);
@@ -61,6 +67,32 @@ const ConversationDashboard: React.FC<ConversationDashboardProps> = ({ onDealCli
       setError(err instanceof Error ? err.message : 'Neznámá chyba');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const selectDeal = async (matchKey: string) => {
+    onDealClick?.(matchKey);
+    if (selectedMatchKey === matchKey) {
+      setSelectedMatchKey(null);
+      return;
+    }
+    setSelectedMatchKey(matchKey);
+    setSelectedPrices(null);
+    setPricesNote('Načítám ceny shody...');
+    try {
+      const res = await apiFetch(`/matches/${encodeURIComponent(matchKey)}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      const offerPrice = Number(data.match?.offer?.priceValue ?? data.match?.offer?.price);
+      const demandPrice = Number(data.match?.demand?.priceValue ?? data.match?.demand?.price);
+      if (Number.isFinite(offerPrice) && Number.isFinite(demandPrice) && offerPrice > 0 && demandPrice > 0) {
+        setSelectedPrices({ offerPrice, demandPrice });
+        setPricesNote('');
+      } else {
+        setPricesNote('Ceny shody nejsou dostupné, vyjednávání nelze spočítat.');
+      }
+    } catch {
+      setPricesNote('Shodu se nepodařilo načíst, vyjednávání není dostupné.');
     }
   };
 
@@ -181,7 +213,7 @@ const ConversationDashboard: React.FC<ConversationDashboardProps> = ({ onDealCli
               <button
                 key={deal.match_key}
                 className="w-full rounded-lg border border-rose-800 bg-rose-950/30 p-3 text-left hover:bg-rose-950/50"
-                onClick={() => onDealClick?.(deal.match_key)}
+                onClick={() => selectDeal(deal.match_key)}
               >
                 <div className="flex items-center justify-between gap-3">
                   <div className="font-mono text-xs text-rose-200 truncate">{deal.match_key}</div>
@@ -242,7 +274,7 @@ const ConversationDashboard: React.FC<ConversationDashboardProps> = ({ onDealCli
                 <tr
                   key={deal.match_key}
                   className="hover:bg-slate-700 hover:bg-opacity-30 transition-colors cursor-pointer"
-                  onClick={() => onDealClick?.(deal.match_key)}
+                  onClick={() => selectDeal(deal.match_key)}
                 >
                   <td className="px-4 py-3 whitespace-nowrap">
                     <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${getStateColor(deal.state)} bg-opacity-20 text-slate-200`}>

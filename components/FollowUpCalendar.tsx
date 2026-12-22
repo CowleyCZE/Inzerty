@@ -1,4 +1,7 @@
 import React, { useEffect, useState } from 'react';
+import MeetingScheduler from './MeetingScheduler';
+import MeetingFeedbackForm from './MeetingFeedbackForm';
+import { apiFetch } from '../services/apiClient';
 
 interface FollowUpItem {
   match_key: string;
@@ -19,20 +22,13 @@ interface FollowUpSummary {
   thisWeek: { count: number; items: FollowUpItem[] };
 }
 
-interface FollowUpCalendarProps {
-  alertsConfig?: {
-    telegramBotToken?: string;
-    telegramChatId?: string;
-    emailWebhookUrl?: string;
-  };
-}
-
-const FollowUpCalendar: React.FC<FollowUpCalendarProps> = ({ alertsConfig }) => {
+const FollowUpCalendar: React.FC = () => {
   const [summary, setSummary] = useState<FollowUpSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedPeriod, setSelectedPeriod] = useState<'all' | 'overdue' | 'today' | 'tomorrow' | 'week'>('all');
   const [sendingReminder, setSendingReminder] = useState<string | null>(null);
   const [actionBusy, setActionBusy] = useState<Record<string, boolean>>({});
+  const [meetingMatchKey, setMeetingMatchKey] = useState<string | null>(null);
 
   useEffect(() => {
     loadFollowUps();
@@ -41,7 +37,7 @@ const FollowUpCalendar: React.FC<FollowUpCalendarProps> = ({ alertsConfig }) => 
   const loadFollowUps = async () => {
     try {
       setLoading(true);
-      const res = await fetch('http://localhost:3001/followups/summary');
+      const res = await apiFetch('/followups/summary');
       if (res.ok) {
         const data = await res.json();
         setSummary(data);
@@ -56,10 +52,10 @@ const FollowUpCalendar: React.FC<FollowUpCalendarProps> = ({ alertsConfig }) => 
   const sendReminder = async (matchKey: string) => {
     setSendingReminder(matchKey);
     try {
-      const res = await fetch(`http://localhost:3001/followups/${matchKey}/remind`, {
+      const res = await apiFetch(`/followups/${encodeURIComponent(matchKey)}/remind`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(alertsConfig || {}),
+        body: JSON.stringify({}),
       });
       
       if (res.ok) {
@@ -78,7 +74,7 @@ const FollowUpCalendar: React.FC<FollowUpCalendarProps> = ({ alertsConfig }) => 
     const key = `${action}:${matchKey}`;
     setActionBusy((current) => ({ ...current, [key]: true }));
     try {
-      const res = await fetch(`http://localhost:3001/followups/${matchKey}/${action}`, {
+      const res = await apiFetch(`/followups/${encodeURIComponent(matchKey)}/${action}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
@@ -298,6 +294,12 @@ const FollowUpCalendar: React.FC<FollowUpCalendarProps> = ({ alertsConfig }) => 
                     {actionBusy[`claim:${item.match_key}`] ? 'Přebírám...' : '✋ Převzít'}
                   </button>
                   <button
+                    onClick={() => setMeetingMatchKey(meetingMatchKey === item.match_key ? null : item.match_key)}
+                    className={`px-3 py-1 rounded text-sm ${meetingMatchKey === item.match_key ? 'bg-pink-600' : 'bg-pink-800 hover:bg-pink-700'}`}
+                  >
+                    📅 Schůzka / feedback
+                  </button>
+                  <button
                     onClick={() => runFollowupAction(item.match_key, 'complete')}
                     disabled={actionBusy[`complete:${item.match_key}`]}
                     className="px-3 py-1 bg-emerald-700 hover:bg-emerald-600 disabled:bg-emerald-900 rounded text-sm"
@@ -308,6 +310,22 @@ const FollowUpCalendar: React.FC<FollowUpCalendarProps> = ({ alertsConfig }) => 
               </div>
             );
           })}
+        </div>
+      )}
+
+      {meetingMatchKey && (
+        <div className="mt-6 space-y-6">
+          <div className="flex items-center justify-between">
+            <h3 className="text-lg font-semibold text-pink-400">📅 Schůzka k vybranému obchodu</h3>
+            <button
+              onClick={() => setMeetingMatchKey(null)}
+              className="px-3 py-1 bg-slate-700 hover:bg-slate-600 rounded text-sm"
+            >
+              Zavřít
+            </button>
+          </div>
+          <MeetingScheduler matchKey={meetingMatchKey} />
+          <MeetingFeedbackForm matchKey={meetingMatchKey} />
         </div>
       )}
     </div>

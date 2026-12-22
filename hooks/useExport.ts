@@ -133,7 +133,9 @@ export const useExport = ({ filteredMatches, metaByMatch, defaultMeta, getMatchK
     }
   };
 
-  const exportToGoogleSheets = async (useWebhook = false) => {
+  // Jen webhook cesta: přímé Sheets API bez OAuth backend poctivě odmítá
+  // (501) a GUI ho proto nenabízí.
+  const exportToGoogleSheets = async () => {
     const payload = filteredMatches.map((m) => {
       const matchKey = getMatchKey(m.offer, m.demand);
       const meta = metaByMatch[matchKey] || defaultMeta();
@@ -158,16 +160,13 @@ export const useExport = ({ filteredMatches, metaByMatch, defaultMeta, getMatchK
     });
 
     try {
-      const endpoint = useWebhook ? '/export/sheets/webhook' : '/export/sheets';
-      const res = await apiFetch(endpoint, {
+      const res = await apiFetch('/export/sheets/webhook', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
+        body: JSON.stringify({
           rows: payload,
-          webhookUrl: useWebhook ? sheetsConfig.webhookUrl : undefined,
-          spreadsheetId: sheetsConfig.spreadsheetId,
+          webhookUrl: sheetsConfig.webhookUrl,
           sheetName: sheetsConfig.sheetName,
-          apiKey: sheetsConfig.apiKey,
         }),
       });
       

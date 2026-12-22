@@ -4,7 +4,11 @@ import ProgressDisplay from '../ProgressDisplay';
 import ScrapeSummary from '../ScrapeSummary';
 import ResultsDisplay from '../ResultsDisplay';
 import MonitoringDashboard from '../MonitoringDashboard';
-import { Ad, MatchItem, ScrapeSummaryData, LogEntry } from '../../types';
+import ConfigurationPanel from '../ConfigurationPanel';
+import ServerStatus from '../ServerStatus';
+import RealTimeNotifications from '../RealTimeNotifications';
+import MainInfo from '../MainInfo';
+import { Ad, Config, MatchItem, ScrapeSummaryData, LogEntry } from '../../types';
 
 interface DashboardViewProps {
   runtimeLogs: LogEntry[];
@@ -18,6 +22,12 @@ interface DashboardViewProps {
   lastScrapeDuration: number | null;
   handleCompareStoredAds: () => void;
   handleExportMatches: () => void;
+  config: Config;
+  setConfig: React.Dispatch<React.SetStateAction<Config>>;
+  onStartScraping: (fullRescan?: boolean) => void;
+  onSaveConfig: () => void;
+  signature: string;
+  onSignatureChange: (signature: string) => void;
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
@@ -32,12 +42,34 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   lastScrapeDuration,
   handleCompareStoredAds,
   handleExportMatches,
+  config,
+  setConfig,
+  onStartScraping,
+  onSaveConfig,
+  signature,
+  onSignatureChange,
 }) => {
   return (
     <>
+      <div className="grid gap-6 lg:grid-cols-3 mb-6">
+        <div className="lg:col-span-2">
+          <ConfigurationPanel
+            config={config}
+            setConfig={setConfig}
+            onStartScraping={onStartScraping}
+            isScraping={isScraping}
+            onSaveConfig={onSaveConfig}
+          />
+        </div>
+        <div className="space-y-6">
+          <ServerStatus />
+          <RealTimeNotifications />
+        </div>
+      </div>
+
       <LogPanel logs={runtimeLogs as any} />
       <ProgressDisplay progress={progress} />
-      
+
       {appState === 'idle' && (
         <div className="bg-slate-800 p-6 rounded-xl mb-6 shadow-lg border border-slate-700">
           <h3 className="text-lg font-semibold text-sky-400 mb-3">Rychlé akce</h3>
@@ -53,9 +85,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </button>
         </div>
       )}
-      
+
       {appState === 'scraping-done' && scrapeSummary && <ScrapeSummary summary={scrapeSummary} />}
-      
+
       {matchedAds.length > 0 && (
         <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
           <div className="flex justify-end mb-4">
@@ -69,11 +101,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               Exportovat shody (JSON)
             </button>
           </div>
-          <ResultsDisplay matchedAds={matchedAds} isLoading={isComparing} />
+          <ResultsDisplay
+            matchedAds={matchedAds}
+            isLoading={isComparing}
+            signature={signature}
+            onSignatureChange={onSignatureChange}
+          />
         </div>
       )}
-      
+
       <MonitoringDashboard ads={ads} isScraping={isScraping || isComparing} lastScrapeDuration={lastScrapeDuration} />
+
+      <MainInfo />
     </>
   );
 };

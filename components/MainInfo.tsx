@@ -4,7 +4,7 @@ const tips = [
   'Spouštějte scraping častěji, ale inkrementálně – stáhnete jen nové inzeráty.',
   'Pro přesnější párování zapněte Ollama a porovnávání přes AI režim.',
   'Použijte filtr minimálního zisku a řazení podle arbitráže.',
-  'Při větším objemu dat přepněte na PostgreSQL + pgvector.',
+  'Plný rescan (bez checkpointů) doplní obrázky a překlasifikuje všechny inzeráty — hodí se po opravách scrapingu.',
 ];
 
 const MainInfo: React.FC = () => {

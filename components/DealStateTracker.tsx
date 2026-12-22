@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { apiFetch } from '../services/apiClient';
 
 interface DealState {
   matchKey: string;
@@ -11,13 +12,6 @@ interface DealState {
   autoFollowupEnabled: boolean;
 }
 
-interface StateTransition {
-  from: string;
-  to: string;
-  trigger: string;
-  timestamp: string;
-}
-
 interface DealStateTrackerProps {
   matchKey: string;
   onStateChange?: (newState: DealState) => void;
@@ -25,9 +19,9 @@ interface DealStateTrackerProps {
 
 const DealStateTracker: React.FC<DealStateTrackerProps> = ({ matchKey, onStateChange }) => {
   const [dealState, setDealState] = useState<DealState | null>(null);
-  const [transitions, setTransitions] = useState<StateTransition[]>([]);
   const [loading, setLoading] = useState(true);
   const [updating, setUpdating] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     loadDealState();
@@ -36,23 +30,29 @@ const DealStateTracker: React.FC<DealStateTrackerProps> = ({ matchKey, onStateCh
   const loadDealState = async () => {
     setLoading(true);
     try {
-      const response = await fetch(`http://localhost:3001/deals/${matchKey}/state`);
+      const response = await apiFetch(`/deals/${encodeURIComponent(matchKey)}/state`);
       if (response.ok) {
         const data = await response.json();
         setDealState(data.state);
+        setError(null);
+      } else if (response.status === 404) {
+        // Stav ještě není založený — nabídneme založení níže.
+        setDealState(null);
+        setError(null);
+      } else {
+        setError(`Server vrátil chybu ${response.status}`);
       }
     } catch (error) {
-      console.error('Error loading deal state:', error);
+      setError(error instanceof Error ? error.message : 'Nepodařilo se načíst stav obchodu');
     } finally {
       setLoading(false);
     }
   };
 
   const updateState = async (newState: DealState['state']) => {
-    if (!dealState) return;
     setUpdating(true);
     try {
-      const response = await fetch(`http://localhost:3001/deals/${matchKey}/state`, {
+      const response = await apiFetch(`/deals/${encodeURIComponent(matchKey)}/state`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ state: newState }),
@@ -61,11 +61,13 @@ const DealStateTracker: React.FC<DealStateTrackerProps> = ({ matchKey, onStateCh
       if (response.ok) {
         const data = await response.json();
         setDealState(data.state);
-        onStateChange?.(data.state);
-        loadDealState();
+        setError(null);
+        if (data.state) onStateChange?.(data.state);
+      } else {
+        setError(`Přepnutí stavu selhalo (HTTP ${response.status})`);
       }
     } catch (error) {
-      console.error('Error updating state:', error);
+      setError(error instanceof Error ? error.message : 'Přepnutí stavu selhalo');
     } finally {
       setUpdating(false);
     }
@@ -119,15 +121,25 @@ const DealStateTracker: React.FC<DealStateTrackerProps> = ({ matchKey, onStateCh
 
   if (!dealState) {
     return (
-      <div className="text-center py-8 text-slate-400">
+      <div className="bg-slate-800 rounded-xl p-6 border border-slate-700 text-center py-8 text-slate-400">
         <div className="text-4xl mb-3">📊</div>
-        <div>Stav obchodu není dostupný</div>
-        <button
-          onClick={loadDealState}
-          className="mt-4 px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg"
-        >
-          🔄 Načíst stav
-        </button>
+        <div>Stav obchodu zatím není založený</div>
+        {error && <div className="mt-2 text-sm text-rose-300">{error}</div>}
+        <div className="mt-4 flex justify-center gap-2">
+          <button
+            onClick={() => updateState('new')}
+            disabled={updating}
+            className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white rounded-lg"
+          >
+            🆕 Založit stav (nový)
+          </button>
+          <button
+            onClick={loadDealState}
+            className="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg"
+          >
+            🔄 Načíst znovu
+          </button>
+        </div>
       </div>
     );
   }
@@ -180,6 +192,8 @@ const DealStateTracker: React.FC<DealStateTrackerProps> = ({ matchKey, onStateCh
           })}
         </div>
       </div>
+
+      {error && <div className="text-sm text-rose-300">{error}</div>}
 
       {/* State Actions */}
       {nextStates.length > 0 && (

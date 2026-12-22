@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { MatchItem } from '../types';
 
 // Hooks
@@ -23,10 +23,12 @@ import { getMatchKey, statusLabel } from '../utils/matchUtils';
 interface ResultsDisplayProps {
   matchedAds: MatchItem[];
   isLoading?: boolean;
+  /** Podpis do šablon z backend configu (zdroj pravdy je /settings). */
+  signature: string;
+  onSignatureChange: (signature: string) => void;
 }
 
-const ResultsDisplay: React.FC<ResultsDisplayProps> = ({ matchedAds, isLoading }) => {
-  const [signature, setSignature] = useState('');
+const ResultsDisplay: React.FC<ResultsDisplayProps> = ({ matchedAds, isLoading, signature, onSignatureChange }) => {
 
   // 1. Meta & Status management
   const { metaByMatch, updateMatchMeta } = useMatchMeta();
@@ -77,16 +79,6 @@ const ResultsDisplay: React.FC<ResultsDisplayProps> = ({ matchedAds, isLoading }
 
   // 7. Automation
   const { runningAutomation, automationResults, runAutonomousProcess } = useAutomation(getMatchKey);
-
-  // General effects
-  useEffect(() => {
-    const savedSignature = localStorage.getItem('inzerty_signature_v1');
-    if (savedSignature) setSignature(savedSignature);
-  }, []);
-
-  useEffect(() => {
-    if (signature) localStorage.setItem('inzerty_signature_v1', signature);
-  }, [signature]);
 
   const showDailyReport = async () => {
     try {
@@ -165,7 +157,7 @@ const ResultsDisplay: React.FC<ResultsDisplayProps> = ({ matchedAds, isLoading }
         setHidePreviouslySeen={setHidePreviouslySeen}
         previouslySeenCount={previouslySeenKeys.size}
         signature={signature}
-        setSignature={setSignature}
+        setSignature={onSignatureChange}
       />
 
       <BulkActionsPanel 

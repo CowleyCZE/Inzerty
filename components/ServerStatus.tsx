@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { apiFetch } from '../services/apiClient';
 
 interface ServerStatus {
   frontend: boolean;
@@ -14,7 +15,7 @@ const ServerStatus: React.FC = () => {
   useEffect(() => {
     const checkServerStatus = async () => {
       try {
-        const response = await fetch('http://localhost:3001/health');
+        const response = await apiFetch('/health');
         const payload = await response.json().catch(() => null);
         if (response.ok && payload) {
           setStatus({
@@ -55,14 +56,14 @@ const ServerStatus: React.FC = () => {
   );
 
   return (
-    <div className="server-status" style={{ padding: '10px', border: '1px solid #e5e7eb', borderRadius: '6px' }}>
-      <h4 style={{ margin: '0 0 8px 0', fontSize: '14px', fontWeight: '600' }}>Server Status</h4>
+    <div className="bg-slate-800 border border-slate-700 rounded-xl" style={{ padding: '12px 16px' }}>
+      <h4 className="text-slate-200" style={{ margin: '0 0 8px 0', fontSize: '14px', fontWeight: '600' }}>Stav serveru</h4>
       <StatusIndicator name="Frontend" isOnline={status.frontend} />
       <StatusIndicator name="Backend" isOnline={status.backend} />
       <StatusIndicator name="DB" isOnline={status.db} />
       <StatusIndicator name="Ollama" isOnline={status.ollama} />
       {status.ts && (
-        <div style={{ marginTop: '6px', fontSize: '11px', color: '#6b7280' }}>
+        <div style={{ marginTop: '6px', fontSize: '11px', color: '#94a3b8' }}>
           Last check: {new Date(status.ts).toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' })}
         </div>
       )}

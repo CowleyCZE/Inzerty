@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { apiFetch } from '../services/apiClient';
 
 export interface FraudThresholds {
   low_risk_max: number;
@@ -25,7 +26,7 @@ export const useFraudThresholds = () => {
   const loadThresholds = async () => {
     try {
       setLoading(true);
-      const response = await fetch('http://localhost:3001/fraud/thresholds');
+      const response = await apiFetch('/fraud/thresholds');
       if (response.ok) {
         const data = await response.json();
         if (data.thresholds) setThresholds(data.thresholds);
@@ -58,7 +59,7 @@ export const useFraudThresholds = () => {
 
     setSaving(true);
     try {
-      const response = await fetch('http://localhost:3001/fraud/thresholds', {
+      const response = await apiFetch('/fraud/thresholds', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(thresholds),
