@@ -25,6 +25,18 @@ export const normalizeAdText = (text: string): string =>
 const DEMAND_PATTERNS: RegExp[] = [
   /\bkoupim\b(?!\s+si\b)/,
   /\bkoupime\b/,
+  // Výkup/odkup je poptávka („Odkoupím značky Samsung a Xiaomi“,
+  // „ODKOUPÍM BLOKOVANÉ SAMSUNGY“) — audit 2026-12-22.
+  /\bodkoupim\b/,
+  /\bodkoupime\b/,
+  /\bvykoupim\b/,
+  /\bvykoupime\b/,
+  /\bvykupuji\b/,
+  /\bvykupujeme\b/,
+  /\bodkupuji\b/,
+  /\bodkupujeme\b/,
+  /\bvykup\b/,
+  /\bodkup\b/,
   /\bhledam\b/,
   /\bshanim\b/,
   /\bpoptavam\b/,
@@ -266,10 +278,15 @@ export const extractModelSignatures = (title: string): ModelSignature[] => {
   const text = normalizeAdText(title);
   const signatures: ModelSignature[] = [];
 
-  const iphone = text.match(/\biphone\s*(\d+)?(?:\s*\/\s*(\d+))?\s*(pro max|pro|plus|mini|duo)?\b/);
+  // Varianty 16e / Air / SE jsou samostatné modely: „iPhone 16e“ se nesmí
+  // spojit s poptávkou na „iPhone Air“ (audit 2026-12-22). Dřív regex
+  // „16e“ ani „Air“ nerozpoznal a oba titulky vyšly jako holý iPhone.
+  const iphone = text.match(/\biphone\s*(\d+)(e)?(?:\s*\/\s*(\d+)(e)?)?\s*(pro max|pro|plus|mini|duo|air)?\b/)
+    || text.match(/\biphone\s+(air|duo|se|mini)\b/);
   if (iphone) {
-    const suffix = normalizeSuffix(iphone[3]);
-    const gens = [iphone[1], iphone[2]].filter(Boolean) as string[];
+    const isBareVariant = !/^\d+$/.test(iphone[1] || '');
+    const suffix = normalizeSuffix(isBareVariant ? iphone[1] : (iphone[2] ? 'e' : iphone[5]));
+    const gens = isBareVariant ? [] : [iphone[1], iphone[3]].filter(Boolean) as string[];
     if (gens.length === 0) {
       signatures.push({ family: 'iphone', generation: null, suffix });
     } else {
@@ -331,3 +348,19 @@ export const titlesModelCompatible = (titleA: string, titleB: string): boolean =
   if (a.length === 0 || b.length === 0) return false;
   return a.some((sa) => b.some((sb) => signaturesCompatible(sa, sb)));
 };
+
+/**
+ * Podobnost se všude ukládá i čte na škále 0–100 (procenta).
+ * Staré záznamy mohly nést hodnotu 0–1 (cosine/Jaccard bez přepočtu);
+ * taková se při čtení přepočítá na procenta. Hodnoty mimo rozsah se oříznou.
+ */
+export const normalizeSimilarityScore = (value: number | null | undefined): number => {
+  const v = Number(value);
+  if (!Number.isFinite(v) || v <= 0) return 0;
+  if (v <= 1) return Math.round(v * 100);
+  return Math.min(100, Math.round(v));
+};
+
+/** Přepočet podobnosti 0–1 na procenta 0–100 (jediná škála v celém systému). */
+export const similarityToPercent = (value01: number): number =>
+  normalizeSimilarityScore(Math.max(0, Math.min(1, value01)) || 0);

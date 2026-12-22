@@ -15,6 +15,8 @@ import { type Ad, type AdSource, type ScraperResult, type ScraperConfig } from '
 export interface ScrapingOptions {
   stopOnKnownAd: boolean;
   maxAdsPerTypePerBrand: number;
+  /** Plný rescan: ignorovat checkpointy/známé inzeráty. */
+  fullRescan?: boolean;
   delay?: number;
   jitter?: number;
 }
@@ -206,7 +208,7 @@ export abstract class BaseScraper {
         for (const ad of ads) {
           // Kontrola duplicity
           if (this.seenUrls.has(ad.url)) {
-            if (options.stopOnKnownAd) {
+            if (options.stopOnKnownAd && !options.fullRescan) {
               console.log(`[Scraper:${this.source}] Nalezen známý inzerát, končím`);
               stopEarly = true;
               break;
@@ -215,7 +217,7 @@ export abstract class BaseScraper {
           }
 
           // Kontrola známého inzerátu (checkpoint)
-          if (options.stopOnKnownAd && this.isKnownAd(ad)) {
+          if (options.stopOnKnownAd && !options.fullRescan && this.isKnownAd(ad)) {
             console.log(`[Scraper:${this.source}] Nalezen známý inzerát, končím`);
             stopEarly = true;
             break;

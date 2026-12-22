@@ -19,6 +19,13 @@ import { classifyAdType, normalizeLocation, type AdType } from '../utils/ad-clas
 export interface ScrapingOptions {
   stopOnKnownAd: boolean;
   maxAdsPerTypePerBrand: number;
+  /**
+   * Plný rescan: ignoruje checkpointy (a stáří inzerátů) a projde všechny
+   * stránky jako první běh — doplní obrázky a překlasifikuje všechny
+   * inzeráty. Výchozí false = inkrementální režim. Checkpointy se po
+   * full běhu aktualizují stejně jako po inkrementálním.
+   */
+  fullRescan?: boolean;
 }
 
 export interface ScrapingResult {
@@ -48,6 +55,8 @@ export interface ScrapingSummary {
   updatedPoptavkaCount: number;
   /** Duplicity přeskočené v rámci běhu (stejný inzerát z více dotazů/značek). */
   skippedDuplicateCount: number;
+  /** true = běh byl plný rescan bez checkpointů. */
+  fullRescan: boolean;
 }
 
 /**
@@ -61,13 +70,15 @@ export const scrapeAllBrands = async (
   message: string;
   data: ScrapingSummary;
 }> => {
+  const fullRescan = options.fullRescan === true;
   const effectiveOptions = {
-    stopOnKnownAd: options.stopOnKnownAd !== false,
+    stopOnKnownAd: fullRescan ? false : options.stopOnKnownAd !== false,
     maxAdsPerTypePerBrand: Math.max(1, Math.min(500, Number(options.maxAdsPerTypePerBrand || 50))),
+    fullRescan,
   };
 
   pushRuntimeLog(
-    `Nastavení scrapování: stopOnKnownAd=${effectiveOptions.stopOnKnownAd}, maxAdsPerTypePerBrand=${effectiveOptions.maxAdsPerTypePerBrand}`,
+    `Nastavení scrapování: režim=${fullRescan ? 'plný rescan (bez checkpointů)' : 'inkrementální'}, stopOnKnownAd=${effectiveOptions.stopOnKnownAd}, maxAdsPerTypePerBrand=${effectiveOptions.maxAdsPerTypePerBrand}`,
     'system'
   );
 
@@ -79,6 +90,7 @@ export const scrapeAllBrands = async (
     updatedNabidkaCount: 0,
     updatedPoptavkaCount: 0,
     skippedDuplicateCount: 0,
+    fullRescan,
   };
   // Dedupe napříč celým během: stejný inzerát se najde v kategorii značky,
   // v „Ostatní“ i ve více poptávkových dotazech — počítá a ukládá se jednou.
@@ -220,7 +232,8 @@ export const scrapeUrl = async (
   const checkpointDate = checkpoint?.lastSeenDate ? parseDate(checkpoint.lastSeenDate) : null;
   let latestSeenUrl: string | null = null;
   let latestSeenDate: string | null = null;
-  const stopOnKnownAd = options?.stopOnKnownAd !== false;
+  const fullRescan = options?.fullRescan === true;
+  const stopOnKnownAd = fullRescan ? false : options?.stopOnKnownAd !== false;
   const maxAdsPerTypePerBrand = Math.max(1, Math.min(500, Number(options?.maxAdsPerTypePerBrand || 50)));
 
   // Mock mode pro testování
@@ -297,7 +310,7 @@ export const scrapeUrl = async (
         }
 
         const isStale =
-          (adDate !== null && adDate < twoMonthsAgo) ||
+          (!fullRescan && adDate !== null && adDate < twoMonthsAgo) ||
           (stopOnKnownAd && checkpointDate !== null && adDate !== null && adDate <= checkpointDate);
         if (isStale) {
           consecutiveStale += 1;

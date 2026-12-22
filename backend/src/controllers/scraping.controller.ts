@@ -10,7 +10,7 @@ import { saveAd } from '../database.js';
 import type { AdSource } from '../../../types.js';
 
 export const scrapeAll = async (req: Request, res: Response): Promise<void> => {
-  const { selectors, scrapingOptions } = req.body;
+  const { selectors, scrapingOptions, fullRescan } = req.body;
 
   if (!selectors) {
     res.status(400).json({ message: 'Chybí povinná konfigurace.' });
@@ -18,7 +18,11 @@ export const scrapeAll = async (req: Request, res: Response): Promise<void> => {
   }
 
   try {
-    const result = await scrapeAllBrands(selectors, scrapingOptions || {});
+    const result = await scrapeAllBrands(selectors, {
+      ...(scrapingOptions || {}),
+      // Plný rescan lze zadat i jako top-level parametr těla.
+      fullRescan: fullRescan === true || scrapingOptions?.fullRescan === true,
+    });
     
     res.json({
       message: result.message,
@@ -51,8 +55,10 @@ export const runScrapeMulti = async (body: any, onProgress?: (pct: number, msg: 
     const successPlatforms: string[] = [];
     
     const opts = scrapingOptions || {};
+    const fullRescan = body.fullRescan === true || opts.fullRescan === true;
     const safeOptions = {
-      stopOnKnownAd: opts.stopOnKnownAd !== false,
+      stopOnKnownAd: fullRescan ? false : opts.stopOnKnownAd !== false,
+      fullRescan,
       maxAdsPerTypePerBrand: Math.max(1, Math.min(500, Number(opts.maxAdsPerTypePerBrand || 50))),
     };
 
@@ -130,6 +136,7 @@ export const runScrapeMulti = async (body: any, onProgress?: (pct: number, msg: 
         totalSaved: totalSaved,
         totalUpdated,
         totalSkippedDuplicates,
+        fullRescan,
         platformResults,
         successPlatforms,
       },

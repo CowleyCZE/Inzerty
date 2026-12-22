@@ -179,16 +179,18 @@ export const writeTools: ToolDef[] = [
   // --- Joby a dlouhé operace ---
   {
     name: 'inzerty_scrape_start', risk: 'X',
-    description: 'Spustí scrapování inzerátů z Bazoše (a případně dalších platforem) jako job na pozadí. EXTERNÍ DOPAD: HTTP požadavky na Bazoš. Vrací jobId; stav přes inzerty_jobs_get. Stejný typ jobu nesmí běžet dvakrát.',
+    description: 'Spustí scrapování inzerátů z Bazoše (a případně dalších platforem) jako job na pozadí. EXTERNÍ DOPAD: HTTP požadavky na Bazoš. Vrací jobId; stav přes inzerty_jobs_get. Stejný typ jobu nesmí běžet dvakrát. Výchozí režim je inkrementální (checkpointy); fullRescan=true projde všechny stránky znovu a doplní obrázky/překlasifikuje všechny inzeráty.',
     schema: {
       enabledPlatforms: z.array(z.string()).max(10).optional().describe('Platformy; výchozí jen bazos_cz.'),
+      fullRescan: z.boolean().optional().describe('true = plný rescan bez checkpointů (doplní obrázky a překlasifikuje všechny inzeráty); výchozí false = inkrementální.'),
       scrapingOptions: z.record(z.string(), z.unknown()).optional().describe('Volby scrapování (maxAdsPerTypePerBrand apod.).'),
       ...idem,
     },
     handler: withIdempotency('inzerty_scrape_start', async (a) => {
       rateLimit('inzerty_scrape_start', 12);
       const multi = Array.isArray(a.enabledPlatforms) && (a.enabledPlatforms.length > 1 || a.enabledPlatforms[0] !== 'bazos_cz');
-      const body = { enabledPlatforms: a.enabledPlatforms, selectors: DEFAULT_SELECTORS, scrapingOptions: a.scrapingOptions ?? {} };
+      const scrapingOptions = { ...(a.scrapingOptions ?? {}), fullRescan: a.fullRescan === true || (a.scrapingOptions as any)?.fullRescan === true };
+      const body = { enabledPlatforms: a.enabledPlatforms, selectors: DEFAULT_SELECTORS, scrapingOptions, fullRescan: scrapingOptions.fullRescan };
       return startJobTool('scrape', body, async (ctx) => {
         await ctx.progress(5, 'Scrapování spuštěno…');
         const result = multi

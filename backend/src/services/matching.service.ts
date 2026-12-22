@@ -15,6 +15,8 @@ import {
   saveMatchMeta,
   initDealState,
   getResolvedMatchKeys,
+  getExistingMatches,
+  markMatchStale,
   updateAdModelAi,
   updateAdEmbedding,
   usingPostgres,
@@ -29,6 +31,8 @@ import {
   isAccessoryTitle,
   parseRealisticPrice,
   titlesModelCompatible,
+  normalizeSimilarityScore,
+  similarityToPercent,
 } from '../utils/ad-classification.js';
 
 export interface MatchResult {
@@ -57,6 +61,12 @@ export interface MatchingOptions {
 
 export interface MatchingSummary {
   totalMatches: number;
+  /** Shody nově vzniklé při tomto porovnání. */
+  newMatches: number;
+  /** Existující shody přepočítané (similarity/profit) při tomto porovnání. */
+  updatedMatches: number;
+  /** Shody označené jako zastaralé (už nesplňují pravidla, status stale). */
+  staleMatches: number;
   message: string;
   useAI: boolean;
 }
@@ -99,6 +109,11 @@ export const findMatches = async (
     const filterRules = options.filterRules || {};
     const hideResolved = options.hideResolved !== false;
     const resolvedMatchKeys = hideResolved ? new Set(await getResolvedMatchKeys()) : new Set<string>();
+    // Existující shody pro přepočet a označení zastaralých po porovnání.
+    const existingMatches = typeof getExistingMatches === 'function' ? await getExistingMatches() : [];
+    const foundMatchKeys = new Set<string>();
+    let newMatches = 0;
+    let updatedMatches = 0;
 
     // Zjistit zda použít AI
     let useAI = false;
@@ -145,6 +160,9 @@ export const findMatches = async (
         data: [],
         summary: {
           totalMatches: 0,
+          newMatches: 0,
+          updatedMatches: 0,
+          staleMatches: 0,
           message: 'Nedostatek dat',
           useAI: false,
         },
@@ -190,7 +208,7 @@ export const findMatches = async (
       if (useDatabaseVectorSearch) {
         const similarRows = await getPgVectorSimilarities(demandAd.id, 0.75);
         similarRows.forEach((row: { offer_id: string; similarity: number }) => {
-          pgSimilarityMap.set(row.offer_id, Math.round(row.similarity * 100));
+          pgSimilarityMap.set(row.offer_id, similarityToPercent(row.similarity));
         });
       }
 
@@ -266,26 +284,29 @@ export const findMatches = async (
             const sim = cosineSimilarity(demandAd.parsed_embedding, offerAd.parsed_embedding);
             // Skutečná cosine similarity — dřív se přičítalo +15 (strop 100),
             // takže všechny shody hlásily podobnost 100.
-            similarityScore = Math.round(sim * 100);
+            similarityScore = similarityToPercent(sim);
             const modelMatch = checkModelMatch(demandModel, offerModel);
             isMatch = similarityScore >= 85 && modelMatch;
           } else {
+            // Bez embeddingů: stejná škála 0–100 i práh jako keyword režim.
+            // Dřív stačila modelová shoda a similarity vyšla třeba 9.
             const modelMatch = checkModelMatch(demandModel, offerModel);
-            isMatch = modelMatch;
-            similarityScore = Math.round(jaccardSimilarity(demandAd.title, offerAd.title) * 100);
+            similarityScore = similarityToPercent(tokenOverlapSimilarity(demandAd.title, offerAd.title));
+            isMatch = modelMatch && similarityScore >= 30;
           }
         } else {
-          // Bez AI - Jaccard similarity na tokenech titulků
-          const jaccard = jaccardSimilarity(demandAd.title, offerAd.title);
-          similarityScore = Math.round(jaccard * 100);
-          // Minimální práh: 30 % shoda tokenů
-          isMatch = jaccard >= 0.30;
+          // Bez AI - překryv tokenů titulků, škála 0–100 jako u embeddingů
+          similarityScore = similarityToPercent(tokenOverlapSimilarity(demandAd.title, offerAd.title));
+          // Minimální práh: 30 % překryv tokenů
+          isMatch = similarityScore >= 30;
         }
 
         if (isMatch) {
+          similarityScore = normalizeSimilarityScore(similarityScore);
           const dedupKey = `${offerAd.url || offerAd.id}__${demandAd.url || demandAd.id}`;
           if (seenMatches.has(dedupKey)) continue;
           seenMatches.add(dedupKey);
+          foundMatchKeys.add(dedupKey);
 
           const arbitrageScore = demandPrice - offerPrice;
           const opportunityScore = computeOpportunityScore(
@@ -323,7 +344,9 @@ export const findMatches = async (
           };
 
           foundMatches.push(matchObj);
-          await saveMatch(offerAd.id, demandAd.id, similarityScore, useAI);
+          const outcome = await saveMatch(offerAd.id, demandAd.id, similarityScore, useAI);
+          if (outcome === 'updated') updatedMatches += 1;
+          else newMatches += 1;
 
           // Inicializovat match_meta (FK pro deal_states)
           await saveMatchMeta({ matchKey: dedupKey });
@@ -331,6 +354,28 @@ export const findMatches = async (
           await initDealState(dedupKey);
         }
       }
+    }
+
+    // Zastaralé shody: existující shoda, kterou aktuální pravidla už
+    // nevytvářejí (např. S23 ↔ S Ultra z prvního běhu), se označí
+    // status='stale' + resolved, aby zmizela z aktivních výsledků.
+    // Ručně kontaktovaná/uzavřená shoda ani shoda s poznámkou se neztratí.
+    // Při filtrovaném porovnání se neznačkuje — nefiltrované shody by
+    // jinak vypadaly jako zastaralé.
+    const hasFilters = Boolean(
+      (filterRules.blacklistTerms?.length) || (filterRules.whitelistModels?.length) ||
+      filterRules.minPrice != null || filterRules.maxPrice != null || filterRules.minStorageGb != null
+    );
+    let staleMatches = 0;
+    if (!hasFilters && typeof markMatchStale === 'function') {
+      for (const existing of existingMatches) {
+        if (foundMatchKeys.has(existing.matchKey)) continue;
+        if (existing.resolved || existing.status !== 'new' || (existing.note || '').trim()) continue;
+        if (await markMatchStale(existing.matchKey)) staleMatches += 1;
+      }
+    }
+    if (staleMatches > 0) {
+      pushRuntimeLog(`Označeno ${staleMatches} zastaralých shod (už nesplňují pravidla porovnání).`, 'system');
     }
 
     // Seřazení výsledků
@@ -344,10 +389,13 @@ export const findMatches = async (
     );
 
     return {
-      message: `Porovnání dokončeno! Nalezeno ${foundMatches.length} shod. ${useAI ? '(AI embeddingy)' : '(Klíčová slova)'}`,
+      message: `Porovnání dokončeno! Nalezeno ${foundMatches.length} shod (nových ${newMatches}, aktualizovaných ${updatedMatches}, zastaralých ${staleMatches}). ${useAI ? '(AI embeddingy)' : '(Klíčová slova)'}`,
       data: foundMatches,
       summary: {
         totalMatches: foundMatches.length,
+        newMatches,
+        updatedMatches,
+        staleMatches,
         message: useAI ? 'AI embedding matching' : 'Keyword matching',
         useAI,
       },
@@ -447,9 +495,12 @@ const extractModelHeuristic = (title: string, description: string): string => {
   const text = `${title} ${description}`.toLowerCase();
   
   // iPhone pattern
-  const iphoneMatch = text.match(/iphone\s*(\d+)\s*(pro|max|plus)?\s*(\d{2,3})?gb/i);
+  const iphoneMatch = text.match(/iphone\s*(\d+)(e)?\s*(pro max|pro|max|plus|mini|air|duo)?\s*(\d{2,3})?gb/i)
+    || text.match(/iphone\s+(air|se|duo)\b/i);
   if (iphoneMatch) {
-    return `iPhone ${iphoneMatch[1]}${iphoneMatch[2] ? ' ' + iphoneMatch[2] : ''}${iphoneMatch[3] ? ' ' + iphoneMatch[3] + 'GB' : ''}`.trim();
+    if (!/^\d+$/.test(iphoneMatch[1] || '')) return `iPhone ${iphoneMatch[1]}`;
+    const variant = iphoneMatch[2] ? 'e' : iphoneMatch[3];
+    return `iPhone ${iphoneMatch[1]}${variant ? (variant === 'e' ? 'e' : ' ' + variant) : ''}${iphoneMatch[4] ? ' ' + iphoneMatch[4] + 'GB' : ''}`.trim();
   }
 
   // Samsung pattern
@@ -650,14 +701,19 @@ const isBlacklistedOffer = (title: string): boolean =>
 // Jaccard similarity na tokenech
 // ========================================
 
-const jaccardSimilarity = (a: string, b: string): number => {
+/**
+ * Překryv tokenů titulků 0–1 (overlap coefficient): podíl společných tokenů
+ * vůči kratšímu titulku. Na rozdíl od Jaccarda netrestá dlouhý popisný
+ * titulek nabídky proti krátké poptávce („Koupím iPhone 13 Pro“).
+ */
+const tokenOverlapSimilarity = (a: string, b: string): number => {
   const tokenize = (s: string) =>
-    new Set(s.toLowerCase().replace(/[^a-z0-9]/g, ' ').split(/\s+/).filter(t => t.length > 1));
+    new Set(s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, ' ').split(/\s+/).filter(t => t.length > 1));
   const ta = tokenize(a);
   const tb = tokenize(b);
-  if (ta.size === 0 && tb.size === 0) return 0;
+  if (ta.size === 0 || tb.size === 0) return 0;
   const intersection = [...ta].filter(t => tb.has(t)).length;
-  return intersection / (ta.size + tb.size - intersection);
+  return intersection / Math.min(ta.size, tb.size);
 };
 
 // ========================================

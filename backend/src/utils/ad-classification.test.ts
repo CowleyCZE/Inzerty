@@ -6,6 +6,8 @@ import {
   isAccessoryTitle,
   normalizeLocation,
   titlesModelCompatible,
+  normalizeSimilarityScore,
+  similarityToPercent,
 } from './ad-classification.js';
 
 describe('classifyAdType (audit 2026-12-21)', () => {
@@ -26,6 +28,15 @@ describe('classifyAdType (audit 2026-12-21)', () => {
   it('„prodám, koupím si nový“ zůstává nabídka', () => {
     expect(classifyAdType('Prodám iPhone 13', 'Prodávám, protože si koupím nový model', 'nabidka')).toBe('nabidka');
     expect(classifyAdType('iPhone 13 128GB', 'Prodám, koupím si novější', 'poptavka')).toBe('nabidka');
+  });
+
+  it('výkup/odkup je poptávka (audit 2026-12-22)', () => {
+    expect(classifyAdType('Odkoupím značky Samsung a Xiaomi', '', 'nabidka')).toBe('poptavka');
+    expect(classifyAdType('ODKOUPÍM BLOKOVANÉ SAMSUNGY', '', 'nabidka')).toBe('poptavka');
+    expect(classifyAdType('Vykoupím iPhone 13', '', 'nabidka')).toBe('poptavka');
+    expect(classifyAdType('Vykupuji mobilní telefony', '', 'nabidka')).toBe('poptavka');
+    expect(classifyAdType('odkupuji telefony vsech znacek', '', 'nabidka')).toBe('poptavka');
+    expect(classifyAdType('Prodám iPhone 13, odkoupím zpět do týdne', '', 'nabidka')).toBe('nabidka');
   });
 
   it('neutrální titulek rozhodne popis', () => {
@@ -115,5 +126,28 @@ describe('titlesModelCompatible', () => {
   it('bez rozpoznatelného modelu rozhodne další logika', () => {
     expect(titlesModelCompatible('Koupím telefon', 'Prodám mobil')).toBe(true);
     expect(titlesModelCompatible('Koupím iPhone 13', 'Prodám mobil')).toBe(false);
+  });
+});
+
+describe('modelové varianty iPhone a škála podobnosti (audit 2026-12-22)', () => {
+  it('iPhone 16e se nespojí s poptávkou na iPhone Air', () => {
+    expect(titlesModelCompatible('KOUPÍM iPhone Air-ihned Brno a okolí', 'Apple iPhone 16e 128 GB [černý]')).toBe(false);
+    expect(titlesModelCompatible('Koupím iPhone 16e', 'Apple iPhone 16e 128 GB')).toBe(true);
+    expect(titlesModelCompatible('Koupím iPhone Air', 'Apple iPhone Air 256 GB')).toBe(true);
+    expect(titlesModelCompatible('Koupím iPhone 16', 'Apple iPhone 16e 128 GB')).toBe(false);
+    expect(titlesModelCompatible('Koupím iPhone 16 Pro Max', 'Apple iPhone 16 Pro 256 GB')).toBe(false);
+    expect(titlesModelCompatible('Koupím iPhone 17/18 Pro', 'Apple iPhone 18 Pro 256 GB')).toBe(true);
+  });
+
+  it('similarity je vždy na škále 0–100', () => {
+    expect(similarityToPercent(0.09)).toBe(9);
+    expect(similarityToPercent(0.85)).toBe(85);
+    expect(similarityToPercent(1)).toBe(100);
+    expect(normalizeSimilarityScore(0.85)).toBe(85);
+    expect(normalizeSimilarityScore(85)).toBe(85);
+    expect(normalizeSimilarityScore(100)).toBe(100);
+    expect(normalizeSimilarityScore(0)).toBe(0);
+    expect(normalizeSimilarityScore(150)).toBe(100);
+    expect(normalizeSimilarityScore(null)).toBe(0);
   });
 });

@@ -16,7 +16,7 @@ export const useScraping = ({ config, setProgress }: UseScrapingOptions) => {
   const [appState, setAppState] = useState('idle');
   const [lastScrapeDuration, setLastScrapeDuration] = useState<number | null>(null);
 
-  const handleStartScraping = useCallback(async () => {
+  const handleStartScraping = useCallback(async (fullRescan = false) => {
     setIsScraping(true);
     setAppState('scraping');
     setAds([]);
@@ -42,7 +42,8 @@ export const useScraping = ({ config, setProgress }: UseScrapingOptions) => {
       
       const result = await runJob('/jobs/scrape', {
         selectors: config.selectors,
-        scrapingOptions: config.scrapingOptions || { stopOnKnownAd: true, maxAdsPerTypePerBrand: 50 },
+        scrapingOptions: { ...(config.scrapingOptions || { stopOnKnownAd: true, maxAdsPerTypePerBrand: 50 }), fullRescan },
+        fullRescan,
         enabledPlatforms: useMultiPlatform ? enabledPlatforms : undefined,
       }, (job) => setProgress(`Scrapování: ${job.progress} % — ${job.message}`));
       

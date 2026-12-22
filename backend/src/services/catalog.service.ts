@@ -4,7 +4,7 @@
  */
 import { queryAll, queryOne } from '../utils/index.js';
 import { usingPostgres } from '../database/connection.js';
-import { normalizeLocation, parseRealisticPrice } from '../utils/ad-classification.js';
+import { normalizeLocation, normalizeSimilarityScore, parseRealisticPrice } from '../utils/ad-classification.js';
 
 const ph = (i: number): string => (usingPostgres() ? `$${i}` : '?');
 
@@ -100,7 +100,8 @@ export const listMatches = async (f: MatchesFilter): Promise<{ matches: any[]; t
 
 const shapeMatch = (row: any) => ({
   matchKey: row.match_key,
-  similarityScore: row.similarity_score,
+  // Škála 0–100; staré záznamy 0–1 se přepočítají na procenta.
+  similarityScore: normalizeSimilarityScore(row.similarity_score),
   isAiMatch: !!row.is_ai_match,
   arbitrageScore: Math.max(0, (parseRealisticPrice(row.demand_price_value ?? row.demand_price) ?? 0) - (parseRealisticPrice(row.offer_price_value ?? row.offer_price) ?? 0)),
   expectedNetProfit: Math.max(0, Math.round(Number(row.arbitrage_score || 0) - 400)),

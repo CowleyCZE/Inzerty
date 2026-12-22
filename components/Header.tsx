@@ -1,7 +1,7 @@
 import React from 'react';
 
 interface HeaderProps {
-  onStartScraping: () => void;
+  onStartScraping: (fullRescan?: boolean) => void;
   isScraping: boolean;
   onStartComparison: () => void;
   isComparing: boolean;
@@ -48,7 +48,7 @@ const Header: React.FC<HeaderProps> = ({
 
           {appState === 'idle' && (
             <button
-              onClick={onStartScraping}
+              onClick={() => onStartScraping(false)}
               disabled={isScraping}
               className="bg-sky-500 hover:bg-sky-600 text-white font-bold py-2 px-4 rounded-lg disabled:bg-slate-600 disabled:cursor-not-allowed transition-colors duration-300"
             >

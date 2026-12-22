@@ -5,7 +5,7 @@ import { Config } from '../types';
 interface ConfigurationPanelProps {
   config: Config;
   setConfig: React.Dispatch<React.SetStateAction<Config>>;
-  onStartScraping: () => void;
+  onStartScraping: (fullRescan?: boolean) => void;
   isScraping: boolean;
   apiKeyAvailable: boolean;
 }
@@ -167,7 +167,7 @@ const ConfigurationPanel: React.FC<ConfigurationPanelProps> = ({ config, setConf
       </div>
 
       <button
-        onClick={onStartScraping}
+        onClick={() => onStartScraping(false)}
         disabled={isScraping || !apiKeyAvailable}
         className={`w-full flex items-center justify-center px-6 py-3 border border-transparent text-base font-medium rounded-lg shadow-sm text-white 
                     ${isScraping || !apiKeyAvailable ? 'bg-slate-600 cursor-not-allowed' : 'bg-sky-600 hover:bg-sky-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-slate-800 focus:ring-sky-500 transition-colors'} `}
@@ -180,6 +180,14 @@ const ConfigurationPanel: React.FC<ConfigurationPanelProps> = ({ config, setConf
         ) : (
          <> <PlayIcon /> Spustit Scrapování </>
         )}
+      </button>
+      <button
+        onClick={() => onStartScraping(true)}
+        disabled={isScraping || !apiKeyAvailable}
+        title="Projede všechny stránky znovu bez checkpointů — doplní obrázky a překlasifikuje všechny inzeráty. Trvá déle než inkrementální scrape."
+        className={`w-full mt-2 flex items-center justify-center px-6 py-2 border border-slate-600 text-sm font-medium rounded-lg text-slate-200 ${isScraping || !apiKeyAvailable ? 'bg-slate-700 cursor-not-allowed' : 'bg-slate-800 hover:bg-slate-700 transition-colors'}`}
+      >
+        Plný rescan (bez checkpointů)
       </button>
     </div>
   );

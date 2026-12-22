@@ -28,7 +28,10 @@ export const startScrape = async (req: Request, res: Response): Promise<void> =>
     await ctx.progress(5, 'Scrapování spuštěno…');
     const result = multi
       ? await runScrapeMulti(body, ctx.progress, ctx.isCancelled)
-      : await scrapeAllBrands(body.selectors, body.scrapingOptions || {});
+      : await scrapeAllBrands(body.selectors, {
+          ...(body.scrapingOptions || {}),
+          fullRescan: body.fullRescan === true || body.scrapingOptions?.fullRescan === true,
+        });
     await ctx.progress(95, 'Scrapování dokončeno.');
     return result;
   });

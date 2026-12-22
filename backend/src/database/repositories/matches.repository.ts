@@ -46,13 +46,16 @@ export interface FollowUpResult {
 }
 
 /**
- * Save a match to the database
+ * Uloží/aktualizuje shodu. Vrací 'inserted' pro novou a 'updated' pro
+ * existující shodu (similarity se přepočítává při každém porovnání —
+ * dřív SQLite INSERT OR IGNORE nechával starou hodnotu navždy).
  */
-export const saveMatch = async (offerId: string, demandId: string, score: number, isAi: boolean): Promise<void> => {
+export const saveMatch = async (offerId: string, demandId: string, score: number, isAi: boolean): Promise<'inserted' | 'updated'> => {
   const createdAt = new Date().toISOString();
 
   if (usingPostgres()) {
     const pool = getPgPool();
+    const existing = await pool.query('SELECT 1 FROM matches WHERE offer_id = $1 AND demand_id = $2', [offerId, demandId]);
     try {
       await pool.query(
         `INSERT INTO matches (offer_id, demand_id, similarity_score, is_ai_match, created_at)
@@ -69,8 +72,9 @@ export const saveMatch = async (offerId: string, demandId: string, score: number
         throw error;
       }
       console.warn(`Match saved but ads not found: ${offerId}, ${demandId}`);
+      return 'inserted';
     }
-    return;
+    return existing.rows.length > 0 ? 'updated' : 'inserted';
   }
 
   const db = await getSqliteDb();
@@ -78,14 +82,19 @@ export const saveMatch = async (offerId: string, demandId: string, score: number
     // Disable foreign key checks temporarily
     await db.exec('PRAGMA foreign_keys = OFF');
     
+    const existing = await db.get('SELECT 1 AS x FROM matches WHERE offer_id = ? AND demand_id = ?', [offerId, demandId]);
     await db.run(
-      `INSERT OR IGNORE INTO matches (offer_id, demand_id, similarity_score, is_ai_match, created_at)
-        VALUES (?, ?, ?, ?, ?)`,
+      `INSERT INTO matches (offer_id, demand_id, similarity_score, is_ai_match, created_at)
+        VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(offer_id, demand_id) DO UPDATE SET
+        similarity_score = excluded.similarity_score,
+        is_ai_match = excluded.is_ai_match`,
       [offerId, demandId, score, isAi ? 1 : 0, createdAt],
     );
-    
+
     // Re-enable foreign key checks
     await db.exec('PRAGMA foreign_keys = ON');
+    return existing ? 'updated' : 'inserted';
   } catch (error: any) {
     // Re-enable foreign key checks on error
     await db.exec('PRAGMA foreign_keys = ON');
@@ -95,6 +104,7 @@ export const saveMatch = async (offerId: string, demandId: string, score: number
       throw error;
     }
     console.warn(`Match saved but ads not found: ${offerId}, ${demandId}`);
+    return 'inserted';
   }
 };
 
@@ -159,54 +169,127 @@ export const getPgVectorSimilarities = async (demandAdId: string, threshold = 0.
 };
 
 /**
- * Save match metadata
+ * Uloží metadata shody. Volání jen s matchKey (zajištění FK záznamu)
+ * existující meta NEPŘEPISUJE — dřív každé porovnání resetovalo status,
+ * poznámku, prioritu i resolved na výchozí hodnoty. Při zadání konkrétních
+ * polí se aktualizují jen ta zadaná.
  */
 export const saveMatchMeta = async (payload: MatchMetaInput): Promise<void> => {
   const now = new Date().toISOString();
-  
+  const fields: Array<[string, any]> = [];
+  if (payload.status !== undefined) fields.push(['status', payload.status]);
+  if (payload.note !== undefined) fields.push(['note', payload.note]);
+  if (payload.priority !== undefined) fields.push(['priority', payload.priority]);
+  if (payload.lastActionAt !== undefined) fields.push(['last_action_at', payload.lastActionAt]);
+  if (payload.resolved !== undefined) fields.push(['resolved', payload.resolved]);
+  if (payload.followUpAt !== undefined) fields.push(['follow_up_at', payload.followUpAt]);
+  if (payload.followUpState !== undefined) fields.push(['follow_up_state', payload.followUpState]);
+  if (payload.checklist !== undefined) fields.push(['checklist_json', JSON.stringify(payload.checklist)]);
+
   if (usingPostgres()) {
     const pool = getPgPool();
     await pool.query(
       `INSERT INTO match_meta (match_key, status, note, priority, last_action_at, resolved, follow_up_at, follow_up_state, checklist_json, updated_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,NOW())
-       ON CONFLICT (match_key) DO UPDATE SET
-       status = excluded.status, note = excluded.note, priority = excluded.priority, last_action_at = excluded.last_action_at,
-       resolved = excluded.resolved, follow_up_at = excluded.follow_up_at, follow_up_state = excluded.follow_up_state, checklist_json = excluded.checklist_json, updated_at = NOW()`,
-      [
-        payload.matchKey,
-        payload.status || 'new',
-        payload.note || '',
-        payload.priority || 'medium',
-        payload.lastActionAt || now,
-        payload.resolved ?? false,
-        payload.followUpAt || '',
-        payload.followUpState || 'none',
-        JSON.stringify(payload.checklist || {}),
-      ],
+       VALUES ($1,'new','','medium',$2,false,'','none','{}',NOW())
+       ON CONFLICT (match_key) DO NOTHING`,
+      [payload.matchKey, now],
     );
+    if (fields.length > 0) {
+      const sets = fields.map(([col], i) => `${col} = $${i + 2}`).join(', ');
+      await pool.query(
+        `UPDATE match_meta SET ${sets}, updated_at = NOW() WHERE match_key = $1`,
+        [payload.matchKey, ...fields.map(([, v]) => v)],
+      );
+    }
     return;
   }
 
   const db = await getSqliteDb();
   await db.run(
-    `INSERT INTO match_meta (match_key, status, note, priority, last_action_at, resolved, follow_up_at, follow_up_state, checklist_json, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT(match_key) DO UPDATE SET
-     status=excluded.status, note=excluded.note, priority=excluded.priority, last_action_at=excluded.last_action_at,
-     resolved=excluded.resolved, follow_up_at=excluded.follow_up_at, follow_up_state=excluded.follow_up_state, checklist_json=excluded.checklist_json, updated_at=excluded.updated_at`,
-    [
-      payload.matchKey,
-      payload.status || 'new',
-      payload.note || '',
-      payload.priority || 'medium',
-      payload.lastActionAt || now,
-      payload.resolved ? 1 : 0,
-      payload.followUpAt || '',
-      payload.followUpState || 'none',
-      JSON.stringify(payload.checklist || {}),
-      now,
-    ],
+    `INSERT OR IGNORE INTO match_meta (match_key, status, note, priority, last_action_at, resolved, follow_up_at, follow_up_state, checklist_json, updated_at)
+     VALUES (?, 'new', '', 'medium', ?, 0, '', 'none', '{}', ?)`,
+    [payload.matchKey, now, now],
   );
+  if (fields.length > 0) {
+    const sets = fields.map(([col]) => `${col} = ?`).join(', ');
+    const values = fields.map(([col, v]) => (col === 'resolved' ? (v ? 1 : 0) : v));
+    await db.run(
+      `UPDATE match_meta SET ${sets}, updated_at = ? WHERE match_key = ?`,
+      [...values, now, payload.matchKey],
+    );
+  }
+};
+
+export interface ExistingMatch {
+  matchKey: string;
+  offerId: string;
+  demandId: string;
+  status: string;
+  resolved: boolean;
+  note: string;
+}
+
+/** Existující shody s meta pro detekci zastaralých při porovnání. */
+export const getExistingMatches = async (): Promise<ExistingMatch[]> => {
+  const sql = `
+    SELECT (COALESCE(a1.url,a1.id) || '__' || COALESCE(a2.url,a2.id)) AS match_key,
+      m.offer_id, m.demand_id,
+      COALESCE(mm.status, 'new') AS status,
+      COALESCE(mm.resolved, ${'false'}) AS resolved,
+      COALESCE(mm.note, '') AS note
+    FROM matches m
+    JOIN ads a1 ON a1.id = m.offer_id
+    JOIN ads a2 ON a2.id = m.demand_id
+    LEFT JOIN match_meta mm ON mm.match_key = (COALESCE(a1.url,a1.id) || '__' || COALESCE(a2.url,a2.id))`;
+  if (usingPostgres()) {
+    const pool = getPgPool();
+    const res = await pool.query(sql);
+    return (res.rows as any[]).map((r) => ({
+      matchKey: r.match_key, offerId: r.offer_id, demandId: r.demand_id,
+      status: r.status, resolved: !!r.resolved, note: r.note || '',
+    }));
+  }
+  const db = await getSqliteDb();
+  const rows = await db.all<any[]>(sql.replace('false', '0'));
+  return rows.map((r) => ({
+    matchKey: r.match_key, offerId: r.offer_id, demandId: r.demand_id,
+    status: r.status, resolved: !!r.resolved, note: r.note || '',
+  }));
+};
+
+/**
+ * Označí shodu jako zastaralou (status='stale', resolved=1), ale jen když
+ * je stále ve stavu 'new' — ručně kontaktovaná/uzavřená shoda se nikdy
+ * neztratí. Záznam v matches i meta zůstává pro historii.
+ */
+export const markMatchStale = async (matchKey: string): Promise<boolean> => {
+  const now = new Date().toISOString();
+  if (usingPostgres()) {
+    const pool = getPgPool();
+    await pool.query(
+      `INSERT INTO match_meta (match_key, status, note, priority, last_action_at, resolved, follow_up_at, follow_up_state, checklist_json, updated_at)
+       VALUES ($1,'new','','medium',$2,false,'','none','{}',NOW()) ON CONFLICT (match_key) DO NOTHING`,
+      [matchKey, now],
+    );
+    const res = await pool.query(
+      `UPDATE match_meta SET status = 'stale', resolved = true, updated_at = NOW()
+       WHERE match_key = $1 AND status = 'new' AND resolved = false`,
+      [matchKey],
+    );
+    return (res.rowCount ?? 0) > 0;
+  }
+  const db = await getSqliteDb();
+  await db.run(
+    `INSERT OR IGNORE INTO match_meta (match_key, status, note, priority, last_action_at, resolved, follow_up_at, follow_up_state, checklist_json, updated_at)
+     VALUES (?, 'new', '', 'medium', ?, 0, '', 'none', '{}', ?)`,
+    [matchKey, now, now],
+  );
+  const res = await db.run(
+    `UPDATE match_meta SET status = 'stale', resolved = 1, updated_at = ?
+     WHERE match_key = ? AND status = 'new' AND resolved = 0`,
+    [now, matchKey],
+  );
+  return (res.changes ?? 0) > 0;
 };
 
 /**

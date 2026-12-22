@@ -9,6 +9,8 @@ vi.mock('../database.js', () => ({
   saveMatchMeta: vi.fn(),
   initDealState: vi.fn(),
   getResolvedMatchKeys: vi.fn(() => []),
+  getExistingMatches: vi.fn(() => []),
+  markMatchStale: vi.fn(() => true),
   updateAdModelAi: vi.fn(),
   updateAdEmbedding: vi.fn(),
   usingPostgres: vi.fn(() => false),
@@ -34,6 +36,9 @@ vi.mock('../utils/index.js', () => ({
 describe('Matching Service', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(database.getExistingMatches).mockResolvedValue([]);
+    vi.mocked(database.markMatchStale).mockResolvedValue(true);
+    vi.mocked(database.saveMatch).mockResolvedValue('inserted');
   });
 
   it('returns empty when no ads available', async () => {
@@ -284,5 +289,57 @@ describe('Matching Service', () => {
     expect(result.data.length).toBe(1);
     expect(result.data[0]?.similarityScore).toBeLessThan(100);
     expect(result.data[0]?.similarityScore).toBeGreaterThan(0);
+  });
+
+  it('nespojí iPhone 16e s poptávkou na iPhone Air (audit 2026-12-22)', async () => {
+    vi.mocked(database.getAllAdsByType).mockImplementation((async (type: string) => {
+      if (type === 'nabidka') return [{
+        id: 'o1', brand: 'Apple', url: 'url1', price: '9 999 Kč',
+        title: 'Apple iPhone 16e 128 GB [černý]', description: 'Nový',
+        date_posted: new Date().toISOString(), model_ai: 'iPhone 16e 128GB',
+      }];
+      if (type === 'poptavka') return [{
+        id: 'd1', brand: 'Apple', url: 'url2', price: '12 000 Kč',
+        title: 'KOUPÍM iPhone Air-ihned Brno a okolí', description: 'Hledám Air',
+        date_posted: new Date().toISOString(), model_ai: 'iPhone Air',
+      }];
+      return [];
+    }) as any);
+
+    const result = await findMatches({ comparisonMethod: 'local-keyword' });
+    expect(result.data.length).toBe(0);
+  });
+
+  it('zastaralé shody označí stale, kontaktované a s poznámkou zachová', async () => {
+    vi.mocked(database.getExistingMatches).mockResolvedValue([
+      { matchKey: 'stale1', offerId: 'x', demandId: 'y', status: 'new', resolved: false, note: '' },
+      { matchKey: 'contacted1', offerId: 'x', demandId: 'z', status: 'contacted', resolved: false, note: '' },
+      { matchKey: 'noted1', offerId: 'x', demandId: 'w', status: 'new', resolved: false, note: 'volat v pondělí' },
+      { matchKey: 'url1__url2', offerId: 'o1', demandId: 'd1', status: 'new', resolved: false, note: '' },
+    ] as any);
+    vi.mocked(database.saveMatch).mockResolvedValue('updated');
+    vi.mocked(database.getAllAdsByType).mockImplementation((async (type: string) => {
+      if (type === 'nabidka') return [{
+        id: 'o1', brand: 'Apple', url: 'url1', price: '10000',
+        title: 'iPhone 13 Pro 128GB', description: 'Super stav',
+        date_posted: new Date().toISOString(), model_ai: 'iPhone 13 Pro',
+      }];
+      if (type === 'poptavka') return [{
+        id: 'd1', brand: 'Apple', url: 'url2', price: '15000',
+        title: 'Koupím iPhone 13 Pro 128GB', description: 'Rychlé jednání',
+        date_posted: new Date().toISOString(), model_ai: 'iPhone 13 Pro',
+      }];
+      return [];
+    }) as any);
+
+    const result = await findMatches({ comparisonMethod: 'local-keyword' });
+    expect(result.data.length).toBe(1);
+    expect(result.summary.updatedMatches).toBe(1);
+    expect(result.summary.newMatches).toBe(0);
+    expect(result.summary.staleMatches).toBe(1);
+    expect(database.markMatchStale).toHaveBeenCalledTimes(1);
+    expect(database.markMatchStale).toHaveBeenCalledWith('stale1');
+    expect(result.data[0]?.similarityScore).toBeGreaterThanOrEqual(30);
+    expect(result.data[0]?.similarityScore).toBeLessThanOrEqual(100);
   });
 });

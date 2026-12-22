@@ -135,4 +135,56 @@ describe('Scraping Service', () => {
     expect(extractImageUrl($, items[0], SELECTORS, 'https://mobil.bazos.cz')).toBe('');
     expect(extractImageUrl($, items[1], SELECTORS, 'https://mobil.bazos.cz')).toBe('https://mobil.bazos.cz/a.jpg');
   });
+
+  it('fullRescan ignoruje checkpoint, inkrementální režim na něm končí', async () => {
+    process.env = { ...originalEnv };
+    delete process.env.MOCK_SCRAPE;
+    const today = new Date();
+    const dateStr = `- [${today.getDate()}.${today.getMonth() + 1}. ${today.getFullYear()}]`;
+    const html = `
+      <div class="inzeraty inzeratyflex">
+        <div class="obrazek"><img src="/img/a.jpg"></div>
+        <h2 class="nadpis"><a href="/inzerat/1/a.php">iPhone 13 Pro 128GB</a></h2>
+        <div class="popis">Top stav.</div>
+        <div class="inzeratycena">10 000 Kč</div>
+        <div class="inzeratylok">Praha 6160 00</div>
+        <div class="velikost10">${dateStr}</div>
+      </div>`;
+    const axios = (await import('axios')).default;
+    const getSpy = vi.spyOn(axios, 'get').mockResolvedValue({ data: html } as any);
+    vi.mocked(database.getScrapeCheckpoint).mockResolvedValue({
+      lastSeenUrl: 'https://mobil.bazos.cz/inzerat/1/a.php',
+      lastSeenDate: dateStr,
+    } as any);
+    try {
+      const incremental = await scrapeUrl(
+        'https://mobil.bazos.cz/apple/', 'Apple', 'nabidka', SELECTORS,
+        { stopOnKnownAd: true, maxAdsPerTypePerBrand: 50 },
+      );
+      expect(incremental.ads).toHaveLength(0);
+
+      const full = await scrapeUrl(
+        'https://mobil.bazos.cz/apple/', 'Apple', 'nabidka', SELECTORS,
+        { stopOnKnownAd: true, maxAdsPerTypePerBrand: 50, fullRescan: true },
+      );
+      expect(full.ads).toHaveLength(1);
+      expect(full.ads[0].image_url).toBe('https://mobil.bazos.cz/img/a.jpg');
+      // Checkpoint se po full běhu aktualizuje stejně jako po inkrementálním.
+      expect(database.updateScrapeCheckpoint).toHaveBeenCalledWith(
+        'Apple', 'nabidka', 'https://mobil.bazos.cz/inzerat/1/a.php', dateStr,
+      );
+    } finally {
+      getSpy.mockRestore();
+    }
+  });
+
+  it('scrapeAllBrands hlásí fullRescan v souhrnu', async () => {
+    const result = await scrapeAllBrands(
+      SELECTORS,
+      { stopOnKnownAd: true, maxAdsPerTypePerBrand: 1, fullRescan: true },
+      ['Google'],
+    );
+    expect(result.data.fullRescan).toBe(true);
+    expect(result.data.nabidkaCount).toBe(1);
+  });
 });
