@@ -9,12 +9,14 @@ mazáním databáze/checkpointů záloha SQLite). Zápisy podporují
 `idempotency_key`. Každé volání se zapisuje do audit logu bez tajemství.
 Texty inzerátů a zpráv ve výsledcích jsou nedůvěryhodná data třetích stran.
 
-Celkem 112 nástrojů: D 4, R 60, W 42, X 6.
+Celkem 117 nástrojů: D 4, R 65, W 42, X 6.
 
 | Nástroj | Riziko | Popis |
 |---|---|---|
+| `inzerty_ads_duplicates` | R | Skupiny pravděpodobně duplicitních inzerátů: stejný normalizovaný titulek (bez diakritiky/interpunkce) a stejná cena v Kč, ale různé URL. Volitelně jen nabídky/poptávky (adType), stránkované; každá skupina má počet, počet různých URL a ukázku inzerátů. |
 | `inzerty_ads_get` | R | Detail inzerátu podle id nebo URL (bez embeddingu a údajů o prodejci). |
 | `inzerty_ads_list` | R | Inzeráty z databáze s filtry (značka, typ nabídka/poptávka, zdroj, lokalita, cena, fulltext) a stránkováním. |
+| `inzerty_ads_price_history` | R | Historie cen jednoho inzerátu podle id nebo URL (právě jeden parametr): záznam při prvním uložení a při každé změně ceny, od nejnovějšího, s předchozí cenou. Ceny v Kč (priceValue). |
 | `inzerty_alerts_config_get` | R | Konfigurace alertů s maskovanými tajemstvími (token/webhooky jen jako •••• + has* příznaky). |
 | `inzerty_analytics_overview` | R | Analytika obchodů: celkem/uzavřené, průměrný zisk, doba do uzavření, revenue, úspěšnost. |
 | `inzerty_analytics_period` | R | Uzavřené obchody za posledních N dní (1–3650), stránkované. |
@@ -29,6 +31,7 @@ Celkem 112 nástrojů: D 4, R 60, W 42, X 6.
 | `inzerty_deals_get_state` | R | Stav obchodu pro matchKey (bez vedlejších efektů; neexistující vrací chybu). |
 | `inzerty_deals_overview` | R | Přehled obchodů: pipeline, všechny stavy (stránkované) a uvízlé obchody. Bez textů konverzací (ty má inzerty_conversations_list). |
 | `inzerty_deals_pipeline` | R | Pipeline obchodů: počty v 8 stavech (jen aktivní shody: status != stale, resolved=0; terminální stavy zůstávají) + deska obchodů (stránkovaná). |
+| `inzerty_digest_summary` | R | Souhrnný digest jedním voláním: počty inzerátů (nabídky/poptávky, podle zdroje), aktivní shody, TOP shody podle čistého zisku s podobností a příznaky rizika, kandidáti na alert (čistý zisk ≥ 1500 Kč a overallScore ≥ 70), pipeline obchodů a follow-upy po splatnosti. Jen čtení, nic neodesílá. |
 | `inzerty_email_settings_get` | R | SMTP nastavení s maskovaným heslem (null, pokud není uložené). |
 | `inzerty_email_templates_list` | R | E-mailové šablony uložené v DB, stránkované. |
 | `inzerty_export_sheets_config_get` | R | Konfigurace Google Sheets exportu s maskovaným API klíčem a webhook URL. |
@@ -44,10 +47,11 @@ Celkem 112 nástrojů: D 4, R 60, W 42, X 6.
 | `inzerty_jobs_list` | R | Seznam asynchronních jobů (scrape/compare/automation/recalculate) od nejnovějšího, se stavem a progressem. |
 | `inzerty_logs_list` | R | Poslední runtime logy backendu (v paměti, max 500), volitelně filtr podle typu info|success|error|system. |
 | `inzerty_market_trends` | R | Tržní trendy top značek (z uložených trendů, jinak odvozené z inzerátů). |
+| `inzerty_market_price` | R | Tržní cena z nabídek v DB pro značku a volitelně model z titulku: počet, min, q1/q3, medián, max (Kč), lowSample při <5 nabídkách; volitelná price → odchylka % od mediánu a klasifikace pod/průměr/nad (±10 %). Příslušenství a placeholder ceny se vyřazují, úložiště se nerozlišuje. REST: `GET /pricing/market-price?brand=&model=&price=`. |
 | `inzerty_match_meta_get` | R | Metadata jedné shody podle matchKey. |
 | `inzerty_match_meta_list` | R | Metadata karet shod (stav, priorita, poznámka, checklist, follow-up), stránkované. |
 | `inzerty_matches_get` | R | Detail shody podle kanonického matchKey (offerUrl__demandUrl) včetně skóre a metadat. |
-| `inzerty_matches_list` | R | Arbitrážní shody nabídka×poptávka z DB: filtry (značka, fulltext, min. zisk, stav, skrýt vyřešené), řazení a stránkování. |
+| `inzerty_matches_list` | R | Arbitrážní shody nabídka×poptávka z DB: filtry (značka, fulltext, min. zisk, stav, skrýt vyřešené), řazení a stránkování. Každá shoda má navíc offerAgeDays/demandAgeDays, offerLastSeenDaysAgo/demandLastSeenDaysAgo a staleRisk (low/medium/high). |
 | `inzerty_matches_stats` | R | Statistika shod: nové/kontaktované/uzavřené dnes (denní čísla) + activeCount = aktivní shody celkem (status != stale, resolved=0). |
 | `inzerty_meeting_feedback_list` | R | Feedback po schůzce pro matchKey (null, pokud žádný není). |
 | `inzerty_meeting_feedback_stats` | R | Statistiky feedbacku po schůzkách (počet, průměrné hodnocení, rozložení). |
@@ -66,6 +70,7 @@ Celkem 112 nástrojů: D 4, R 60, W 42, X 6.
 | `inzerty_priority_dashboard` | R | Prioritní dashboard: shody se skóre a doporučením (stránkované) + statistiky. Nic nepersistuje. |
 | `inzerty_priority_get` | R | Prioritní skóre jedné shody včetně komponent a odůvodnění. Nic nepersistuje. |
 | `inzerty_priority_weights_get` | R | Váhy prioritního skóre v procentech (profit/trust/urgency/market/capacity). |
+| `inzerty_profit_calculate` | R | Kalkulačka čistého zisku (Kč): buyPrice+sellPrice, volitelně shippingToMe/shippingToBuyer/codFee/otherCosts; nezadané náklady dosazené odhadem 99+99+49 a označené v assumptions. Hrubý zisk, rozpis nákladů, čistý zisk (i záporný) a marže % z prodejní ceny. Na rozdíl od expectedNetProfit v matchingu (paušál 400 Kč, ořez na 0) počítá položkově. REST: `GET /pricing/profit-calculate?buyPrice=&sellPrice=…`. |
 | `inzerty_report_daily` | R | Denní report: nové/kontaktované/uzavřené shody dnes + activeCount aktivních shod celkem (status != stale, resolved=0). |
 | `inzerty_seller_reputation_get` | R | Reputace prodejce podle identifikátoru (uložená, nebo odvozená z fraud flagů). Identifikátor může být osobní údaj. |
 | `inzerty_settings_get` | R | Nastavení aplikace z DB (bez tajemství — klíče s token/secret/password/webhook/proxy se odstraňují) a aktuální Ollama model. Bez vedlejších efektů. |
@@ -81,7 +86,7 @@ Celkem 112 nástrojů: D 4, R 60, W 42, X 6.
 | `inzerty_calendar_status_set` | W | Nastaví stav kalendářní události (scheduled/confirmed/completed/cancelled). |
 | `inzerty_compare_start` | W | Spustí porovnávání nabídek a poptávek (hledání shod) jako job na pozadí. Vrací jobId. |
 | `inzerty_conversations_add` | W | Přidá zprávu do historie konverzace shody (jen záznam, nic neodesílá). |
-| `inzerty_deals_set_state` | W | Nastaví stav obchodu pro shodu (new/contacted/negotiating/agreed/meeting_scheduled/completed/cancelled/stalled). |
+| `inzerty_deals_set_state` | W | Nastaví stav obchodu pro shodu (new/contacted/negotiating/agreed/meeting_scheduled/completed/cancelled/stalled). Při contacted automaticky vytvoří follow-up +2 dny, pokud žádný otevřený neexistuje; výsledek říká followUpCreated. |
 | `inzerty_email_settings_set` | W | Nastaví SMTP konfiguraci e-mailů. Maskované heslo se nepřepíše; výsledek vrací heslo jen maskované. |
 | `inzerty_email_templates_set` | W | Uloží e-mailovou šablonu (jméno, předmět, tělo). |
 | `inzerty_export_csv` | W | Vyexportuje shody jako CSV text (s ochranou proti formula injection). Nic neodesílá ven. |
@@ -128,7 +133,8 @@ Celkem 112 nástrojů: D 4, R 60, W 42, X 6.
 
 ## Poznámky
 
-- Čisté výpočty bez vedlejších efektů (`inzerty_negotiation_calculate`,
+- Čisté výpočty bez vedlejších efektů (`inzerty_market_price`,
+  `inzerty_profit_calculate`, `inzerty_negotiation_calculate`,
   `inzerty_negotiation_counter`, `inzerty_negotiation_analyze_message`,
   `inzerty_message_generate`) jsou třída R, i když byly v katalogu plánu
   u zápisových nástrojů — nic neukládají ani neodesílají.

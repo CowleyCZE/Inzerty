@@ -16,7 +16,8 @@ import {
   getMeetingFeedback, getMessageTemplate, getNegotiationHistory, getNegotiationStats,
   getUpcomingCalendarEvents, getWatchlist, generateICal,
 } from '../database.js';
-import { listAds, getAd, listMatches, getMatch } from '../services/catalog.service.js';
+import { listAds, getAd, getAdPriceHistory, listDuplicateAds, listMatches, getMatch } from '../services/catalog.service.js';
+import { getDigestSummary, DIGEST_MAX_LIMIT } from '../services/digest.service.js';
 import { listEvents, listJobs, getJob } from '../services/jobs.service.js';
 import { queryAll, queryOne, parseJson } from '../utils/db-helpers.js';
 import { getRuntimeLogs } from '../utils/logger.js';
@@ -34,6 +35,7 @@ import { buildMeetingSuggestions } from '../controllers/meeting.controller.js';
 import { normalizeDealBoardRow, normalizeDealState, getDealsBoard } from '../controllers/deals.controller.js';
 import { sanitizeSettings } from '../controllers/settings.controller.js';
 import { getVersionInfo } from '../services/system-update.service.js';
+import { calculateProfit, getMarketPrice } from '../services/pricing.service.js';
 
 export type RiskClass = 'R' | 'W' | 'X' | 'D';
 export interface ToolContext { scope: 'read' | 'write' | 'admin'; }
@@ -165,6 +167,36 @@ export const readTools: ToolDef[] = [
     handler: async (a) => shapeAd(await getAd(a.id)) ?? notFound('Inzerát'),
   },
   {
+    name: 'inzerty_ads_price_history', risk: 'R',
+    description: 'Historie cen jednoho inzerátu podle id nebo URL (právě jeden parametr): záznam při prvním uložení a při každé změně ceny, od nejnovějšího, s předchozí cenou. Ceny v Kč (priceValue).' + UNTRUSTED,
+    schema: {
+      id: z.string().min(1).optional().describe('Id inzerátu v DB.'),
+      url: z.string().min(1).optional().describe('URL inzerátu (alternativa k id).'),
+      limit: page.limit,
+    },
+    handler: async (a) => {
+      if (!a.id && !a.url) throw new Error('Zadejte id nebo url inzerátu.');
+      if (a.id && a.url) throw new Error('Zadejte buď id, nebo url, ne obojí.');
+      const result = await getAdPriceHistory({ id: a.id, url: a.url, limit: lim(a) });
+      return result ? { ...result, ad: { ...result.ad, title: trunc(result.ad.title ?? '', 300) } } : notFound('Inzerát');
+    },
+  },
+  {
+    name: 'inzerty_ads_duplicates', risk: 'R',
+    description: 'Skupiny pravděpodobně duplicitních inzerátů: stejný normalizovaný titulek (bez diakritiky/interpunkce) a stejná cena v Kč, ale různé URL. Volitelně jen nabídky/poptávky (adType), stránkované; každá skupina má počet, počet různých URL a ukázku inzerátů.' + UNTRUSTED,
+    schema: { adType: z.enum(['nabidka', 'poptavka']).optional(), ...page },
+    handler: async (a) => {
+      const r = await listDuplicateAds({ adType: a.adType, limit: lim(a), offset: off(a) });
+      return {
+        groups: r.groups.map((g) => ({
+          ...g, title: trunc(g.title, 300),
+          ads: g.ads.map((ad) => ({ ...ad, title: trunc(ad.title, 300) })),
+        })),
+        total: r.total, limit: r.limit, offset: r.offset,
+      };
+    },
+  },
+  {
     name: 'inzerty_matches_list', risk: 'R',
     description: 'Arbitrážní shody nabídka×poptávka z DB: filtry (značka, fulltext, min. zisk, stav, skrýt vyřešené), řazení a stránkování.' + UNTRUSTED,
     schema: {
@@ -254,6 +286,15 @@ export const readTools: ToolDef[] = [
       const state = await getDealState(a.matchKey);
       return state ? { state: normalizeDealState(state) } : notFound('Stav obchodu');
     },
+  },
+  {
+    name: 'inzerty_digest_summary', risk: 'R',
+    description: 'Souhrnný digest jedním voláním: počty inzerátů (nabídky/poptávky, podle zdroje), aktivní shody, TOP shody podle čistého zisku s podobností a příznaky rizika, kandidáti na alert (čistý zisk ≥ 1500 Kč a overallScore ≥ 70), pipeline obchodů a follow-upy po splatnosti. Jen čtení, nic neodesílá.' + UNTRUSTED,
+    schema: {
+      limit: z.number().int().min(1).max(DIGEST_MAX_LIMIT).optional()
+        .describe('Max. počet TOP shod a kandidátů na alert (výchozí 5, strop 50).'),
+    },
+    handler: async (a) => getDigestSummary({ limit: a.limit }),
   },
   {
     name: 'inzerty_followups_list', risk: 'R',
@@ -372,6 +413,29 @@ export const readTools: ToolDef[] = [
     description: 'Tržní trendy top značek (z uložených trendů, jinak odvozené z inzerátů).',
     schema: {},
     handler: async () => ({ trends: await getMarketTrends() }),
+  },
+  {
+    name: 'inzerty_market_price', risk: 'R',
+    description: 'Tržní cena z nabídek v DB pro značku (povinná) a volitelně model odvozený z titulku (např. „iPhone 13 Pro“; úložiště se nerozlišuje): počet, min, kvartily q1/q3, medián a max v Kč, příznak lowSample při méně než 5 nabídkách. Příslušenství a placeholder ceny se vyřazují jako v matchingu. Volitelná price přidá odchylku v % od mediánu a klasifikaci pod/průměr/nad (pásmo ±10 %). Nic neukládá.',
+    schema: {
+      brand: z.string().min(1).max(100).describe('Značka, např. Apple nebo Samsung (bez ohledu na velikost písmen).'),
+      model: z.string().min(1).max(100).optional().describe('Volitelný model, např. „iPhone 13 Pro“ nebo „Galaxy S23 Ultra“.'),
+      price: z.number().min(0).optional().describe('Volitelná cena v Kč pro odchylku od mediánu a klasifikaci pod/průměr/nad.'),
+    },
+    handler: async (a) => getMarketPrice({ brand: a.brand, model: a.model, price: a.price }),
+  },
+  {
+    name: 'inzerty_profit_calculate', risk: 'R',
+    description: 'Kalkulačka čistého zisku v Kč: buyPrice a sellPrice povinné, volitelně shippingToMe, shippingToBuyer, codFee (poplatek za dobírku) a otherCosts. Nezadané náklady se dosadí odhadem (doprava 99+99 Kč, dobírka 49 Kč) a v odpovědi jsou označené v assumptions. Vrací hrubý zisk, rozpis nákladů, čistý zisk (i záporný, neořezává se) a marži % z prodejní ceny. Pozor: expectedNetProfit v matchingu používá paušální rezervu 400 Kč a ořezává na 0, tady se počítá položkově. Nic neukládá.',
+    schema: {
+      buyPrice: z.number().min(0).describe('Nákupní cena v Kč.'),
+      sellPrice: z.number().min(0).describe('Prodejní cena v Kč.'),
+      shippingToMe: z.number().min(0).optional().describe('Doprava ke mně v Kč (výchozí odhad 99).'),
+      shippingToBuyer: z.number().min(0).optional().describe('Doprava kupujícímu v Kč (výchozí odhad 99).'),
+      codFee: z.number().min(0).optional().describe('Poplatek za dobírku v Kč (výchozí odhad 49).'),
+      otherCosts: z.number().min(0).optional().describe('Ostatní náklady v Kč (výchozí 0).'),
+    },
+    handler: async (a) => calculateProfit(a),
   },
   {
     name: 'inzerty_historical_accuracy', risk: 'R',

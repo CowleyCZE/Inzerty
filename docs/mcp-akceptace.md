@@ -23,6 +23,8 @@ proti lokálnímu serveru s testovací DB pro protokoly 2025-03-26,
 | `POST /ws/test` | — výjimka (jen mimo produkci, test GUI) |
 | `GET /ads/` | `inzerty_ads_list` |
 | `GET /ads/:id` | `inzerty_ads_get` |
+| `GET /ads/price-history` | `inzerty_ads_price_history` |
+| `GET /ads/duplicates` | `inzerty_ads_duplicates` |
 | `POST /ai/generate-message` | `inzerty_message_generate` |
 | `GET /alerts/config` | `inzerty_alerts_config_get` |
 | `POST /alerts/config` | `inzerty_alerts_config_set` |
@@ -49,6 +51,7 @@ proti lokálnímu serveru s testovací DB pro protokoly 2025-03-26,
 | `GET /deals/overview` | `inzerty_deals_overview` |
 | `GET /deals/:matchKey/state` | `inzerty_deals_get_state` |
 | `POST /deals/:matchKey/state` | `inzerty_deals_set_state` |
+| `GET /digest/summary` | `inzerty_digest_summary` |
 | `GET /email/settings` | `inzerty_email_settings_get` |
 | `POST /email/settings` | `inzerty_email_settings_set` |
 | `GET /email/templates` | `inzerty_email_templates_list` |
@@ -122,6 +125,8 @@ proti lokálnímu serveru s testovací DB pro protokoly 2025-03-26,
 | `POST /negotiation/auto-counter` | `inzerty_negotiation_auto_counter` |
 | `POST /ollama/toggle` | `inzerty_ollama_toggle` |
 | `GET /ollama/status` | `inzerty_ollama_status` |
+| `GET /pricing/market-price` | `inzerty_market_price` |
+| `GET /pricing/profit-calculate` | `inzerty_profit_calculate` |
 | `GET /priority/weights` | `inzerty_priority_weights_get` |
 | `POST /priority/weights` | `inzerty_priority_weights_set` |
 | `GET /priority/user-capacity` | `inzerty_user_capacity_get` |

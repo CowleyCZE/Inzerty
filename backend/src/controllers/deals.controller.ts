@@ -3,12 +3,10 @@ import {
   getAllDealStates,
   getDealPipeline,
   getDealState,
-  initDealState,
-  updateDealState,
 } from '../database.js';
 import { queryAll } from '../utils/index.js';
 import { badRequest, DEAL_STATES, isEnum } from '../utils/validation.js';
-import { saveMatchMeta } from '../database.js';
+import { setDealStateWithAutoFollowup } from '../services/deal-followup.service.js';
 
 export const normalizeDealState = (row: any) => ({
   matchKey: row.match_key,
@@ -137,9 +135,11 @@ export const updateState = async (req: Request, res: Response): Promise<void> =>
     badRequest(res, `state musí být ${DEAL_STATES.join('|')}`);
     return;
   }
-  await saveMatchMeta({ matchKey });
-  await initDealState(matchKey);
-  await updateDealState(matchKey, newState);
-  const state = await getDealState(matchKey);
-  res.json({ state: state ? normalizeDealState(state) : null });
+  // Při 'contacted' vznikne automatický follow-up +2 dny (bod E).
+  const { state, autoFollowup } = await setDealStateWithAutoFollowup(matchKey, newState);
+  res.json({
+    state: state ? normalizeDealState(state) : null,
+    followUpCreated: autoFollowup.created,
+    autoFollowup,
+  });
 };

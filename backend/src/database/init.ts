@@ -126,7 +126,7 @@ export const clearDatabase = async (): Promise<void> => {
     'matches', 'match_meta', 'scrape_checkpoints', 'conversations', 'deal_states',
     'followup_schedule', 'fraud_flags', 'seller_watchlist', 'negotiation_history',
     'deal_analytics', 'fraud_analysis_history', 'calendar_events', 'meeting_feedback',
-    'jobs', 'events', 'ads',
+    'jobs', 'events', 'ad_price_history', 'ads',
   ];
   if (usingPostgres()) {
     const pool = getPgPool();

@@ -32,6 +32,7 @@ export type { TransactionCallback } from './transactions.js';
 // Type definitions
 export type {
   AdRow,
+  AdPriceHistoryRow,
   MatchRow,
   MatchMetaRow,
   ScrapeCheckpointRow,

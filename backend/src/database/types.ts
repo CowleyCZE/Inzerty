@@ -30,6 +30,19 @@ export interface AdRow {
 }
 
 // ========================================
+// Ad Price History Table
+// ========================================
+export interface AdPriceHistoryRow {
+  id: number;
+  ad_id: string;
+  url: string | null;
+  price: string | null;
+  price_value: number | null;
+  previous_price_value: number | null;
+  recorded_at: string;
+}
+
+// ========================================
 // Matches Table
 // ========================================
 export interface MatchRow {

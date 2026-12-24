@@ -46,6 +46,7 @@ import { applySheetsConfig, exportRowsToSheets, rowsToCsv } from '../controllers
 import { generateAIMessage } from '../services/ai.service.js';
 import { previewSystemUpdate, runSystemUpdate } from '../services/system-update.service.js';
 import { listMatches } from '../services/catalog.service.js';
+import { setDealStateWithAutoFollowup } from '../services/deal-followup.service.js';
 import { ollamaManager } from '../utils/ollama-manager.js';
 import { wsService } from '../websocket.js';
 import { DEAL_STATES, MATCH_STATUSES, PRIORITIES } from '../utils/validation.js';
@@ -310,13 +311,11 @@ export const writeTools: ToolDef[] = [
   },
   {
     name: 'inzerty_deals_set_state', risk: 'W',
-    description: 'Nastaví stav obchodu pro shodu (new/contacted/negotiating/agreed/meeting_scheduled/completed/cancelled/stalled).',
+    description: 'Nastaví stav obchodu pro shodu (new/contacted/negotiating/agreed/meeting_scheduled/completed/cancelled/stalled). Při contacted automaticky vytvoří follow-up +2 dny, pokud žádný otevřený neexistuje; výsledek říká followUpCreated.',
     schema: { matchKey, state: z.enum(DEAL_STATES), ...idem },
     handler: withIdempotency('inzerty_deals_set_state', async (a) => {
-      await saveMatchMeta({ matchKey: a.matchKey });
-      await initDealState(a.matchKey);
-      await updateDealState(a.matchKey, a.state);
-      return { success: true, state: await getDealState(a.matchKey) };
+      const { state, autoFollowup } = await setDealStateWithAutoFollowup(a.matchKey, a.state);
+      return { success: true, state, followUpCreated: autoFollowup.created, autoFollowup };
     }),
   },
   ...(['remind', 'snooze', 'claim', 'complete'] as const).map((action): ToolDef => ({

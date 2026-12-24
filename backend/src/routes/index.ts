@@ -25,9 +25,11 @@ import conversationsRoutes from './conversations.routes.js';
 import reportsRoutes from './reports.routes.js';
 import automationRoutes from './automation.routes.js';
 import adsRoutes from './ads.routes.js';
+import digestRoutes from './digest.routes.js';
 import analyticsRoutes from './analytics.routes.js';
 import checkpointsRoutes from './checkpoints.routes.js';
 import aiRoutes from './ai.routes.js';
+import pricingRoutes from './pricing.routes.js';
 import { scrapeAllMulti } from '../controllers/scraping.controller.js';
 import jobsRoutes, { eventsRouter } from './jobs.routes.js';
 
@@ -58,9 +60,11 @@ router.use('/conversations', conversationsRoutes);
 router.use('/reports', reportsRoutes);
 router.use('/automation', automationRoutes);
 router.use('/ads', adsRoutes);
+router.use('/digest', digestRoutes);
 router.use('/analytics', analyticsRoutes);
 router.use('/checkpoints', checkpointsRoutes);
 router.use('/ai', aiRoutes);
+router.use('/pricing', pricingRoutes);
 router.post('/scrape-all-multi', scrapeAllMulti); // alias pro frontend
 router.use('/jobs', jobsRoutes);
 router.use('/events', eventsRouter);

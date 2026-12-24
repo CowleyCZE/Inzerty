@@ -33,6 +33,20 @@ export const POSTGRES_SCHEMA = `
     UNIQUE(url, ad_type)
   );
 
+  -- Ad Price History Table (historie cen: záznam při prvním uložení inzerátu
+  -- a při každé změně price_value; previous_price_value je cena před změnou)
+  CREATE TABLE IF NOT EXISTS ad_price_history (
+    id BIGSERIAL PRIMARY KEY,
+    ad_id TEXT NOT NULL REFERENCES ads(id) ON DELETE CASCADE,
+    url TEXT,
+    price TEXT,
+    price_value DOUBLE PRECISION,
+    previous_price_value DOUBLE PRECISION,
+    recorded_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_ad_price_history_ad ON ad_price_history(ad_id, recorded_at DESC, id DESC);
+
   -- Matches Table
   CREATE TABLE IF NOT EXISTS matches (
     id BIGSERIAL PRIMARY KEY,
@@ -476,6 +490,20 @@ export const SQLITE_SCHEMA = `
     metadata TEXT,
     UNIQUE(url, ad_type)
   );
+
+  -- Ad Price History Table (historie cen: záznam při prvním uložení inzerátu
+  -- a při každé změně price_value; previous_price_value je cena před změnou)
+  CREATE TABLE IF NOT EXISTS ad_price_history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ad_id TEXT NOT NULL REFERENCES ads(id) ON DELETE CASCADE,
+    url TEXT,
+    price TEXT,
+    price_value REAL,
+    previous_price_value REAL,
+    recorded_at TEXT NOT NULL
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_ad_price_history_ad ON ad_price_history(ad_id, recorded_at DESC, id DESC);
 
   -- Matches Table
   CREATE TABLE IF NOT EXISTS matches (
