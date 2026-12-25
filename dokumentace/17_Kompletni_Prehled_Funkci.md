@@ -1,4 +1,4 @@
-# 🎉 PROJEKT KOMPLETNĚ DOKONČEN!
+# Historický přehled 33 funkcí (2026-03-12, neověřeno)
 
 > [!WARNING]
 > **Historický dokument (označeno 2026-12-22).** Popisuje dřívější plán/stav
@@ -6,8 +6,20 @@
 > ověřená. Aktuální stav: `../README.md` a `../docs/` (MCP nástroje:
 > `../docs/mcp-tools.md`, manuální kroky: `../docs/manualni-kroky.md`).
 
+> **Aktuální stav k 2026-12-25** (main i notebook `7f9ce39`): katalog 117
+> MCP nástrojů (R65/W42/X6/D4, write scope 113); noční dávka 2026-12-24
+> (`2eb648c`: tržní cena, kalkulačka zisku, digest, auto follow-up +2 dny,
+> čerstvost shod, historie cen, duplicity — zatím REST/MCP bez GUI);
+> šablony bez prostředníka a bez osobního předání (`b0b5d08`), zprávy
+> odesílá Muse přes prohlížeč (blokuje ověřovací platba Bazoše 1 Kč);
+> limit scrapování 100/značka+typ a opravený checkpoint; testy backend
+> 238/238, frontend 40/40; automatizace digest ~7:30 + sweep ~8:00;
+> SK přepočet EUR→Kč 24,49; práh 85, SQLite, `all-minilm:22m`; manuální
+> body uzavřené kromě prvního reálného obchodu. Aktuální dokumentace:
+> `../README.md` a `../docs/`. Text níže je historický přehled z 2026-03-12.
+
 **Datum**: 2026-03-12  
-**Status**: ✅ 100% KOMPLETNÍ  
+**Status (historické tvrzení)**: ✅ 100% KOMPLETNÍ  
 **Celkový počet funkcí**: 33/33
 
 ---

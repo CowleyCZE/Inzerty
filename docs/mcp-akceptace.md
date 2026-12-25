@@ -148,11 +148,19 @@ proti lokálnímu serveru s testovací DB pro protokoly 2025-03-26,
 | `GET /templates/messages` | `inzerty_templates_list` |
 | `POST /templates/messages` | `inzerty_templates_set` |
 
-## Automatizace (fáze 6, návrhy — nezapnuto)
+## Nástroje bez REST cesty
 
-Návrhy cron automatizace jsou ve skillu Muse (`inzerty`): denní ranní
-digest po compare, alert TOP shod nad prahy, ranní sweep overdue
-follow-upů. Zapnutí až po živém propojení a potvrzení limitů Cowleym;
-každý návrh se pak stane naplánovanou úlohou jen s jeho výslovným
-schválením. Limity: max 1 běh denně na návrh, žádné externí odesílání
-bez potvrzení obsahu, při selhání jobu report místo opakování.
+Čtyři MCP nástroje záměrně nemají REST protějšek (vědomá výjimka hlídaná
+testem `mcp-acceptance.test.ts`): `inzerty_backup_list`,
+`inzerty_backup_create`, `inzerty_templates_get`, `inzerty_system_update`.
+Celkem katalog 117 nástrojů (R65/W42/X6/D4), write scope 113.
+
+## Automatizace (zapnutá)
+
+Automatizace Muse běží od 2026-12-22 podle limitů potvrzených Cowleym
+(i o víkendu): ranní digest kolem 7:30 (inkrementální scrape Bazoš CZ max
+1× denně, výchozí limit 100 inzerátů na značku+typ, porovnání, TOP shody do
+chatu, alert při zisku ≥ 1 500 Kč a skóre ≥ 70) a follow-up sweep kolem
+8:00 jen jako návrh bez změn. Notebook musí ráno běžet; při nedostupnosti
+nebo selhání jobu se reportuje chyba a běh se automaticky neopakuje. Další
+scraping nad tento rámec jen s výslovným souhlasem Cowleyho.

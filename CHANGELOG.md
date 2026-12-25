@@ -7,6 +7,34 @@ a projekt dodržuje [Semantic Versioning](https://semver.org/lang/cs/).
 
 ## [Nevydané]
 
+### Přidáno (2026-12-24 až 2026-12-25)
+- **Noční dávka 7 funkcí** (commit `2eb648c`, zatím REST/MCP bez GUI
+  zapojení): tržní cena `inzerty_market_price`, kalkulačka čistého zisku
+  `inzerty_profit_calculate`, digest `inzerty_digest_summary`, automatický
+  follow-up +2 dny při stavu `contacted`, čerstvost shod (`staleRisk`),
+  historie cen (`ad_price_history`, `inzerty_ads_price_history`,
+  `offerPriceDrop`), detekce duplicit `inzerty_ads_duplicates`. Katalog MCP
+  nástrojů tím narostl na 117 (R65/W42/X6/D4, write scope 113).
+- **Šablony zpráv bez prostředníka a bez osobního předání** (commit
+  `b0b5d08`): prodávajícímu jako kupující, kupujícímu jako prodávající,
+  zaslání na dobírku; hlídají to testy `ai-message.test.ts`.
+- **Přepočet cen Bazoš SK z EUR na Kč** kurzem 24,49 (`EUR_CZK_RATE`),
+  ověřovací scrape SK 2026-12-22.
+- **Automatizace Muse zapnutá**: ranní digest ~7:30 (scrape CZ max 1×
+  denně, TOP shody do chatu, alert ≥ 1 500 Kč a skóre ≥ 70) a follow-up
+  sweep ~8:00 jen jako návrh. Manuální body uzavřené kromě prvního reálného
+  obchodu (rotace klíčů vč. smazání záloh, CI `c5e0cdd`, Gmail SMTP,
+  rozhodnutí: práh matchingu 85, SQLite, generativní Ollama model se
+  neinstaluje, TOP shody jen do chatu).
+
+### Opraveno (2026-12-25)
+- **Limit scrapování** výchozích 100 inzerátů na značku+typ (commit
+  `8897342`).
+- **Checkpoint scrapování** už nezahazuje nové inzeráty z téhož dne a
+  checkpoint URL scrape neukončuje (commit `7f9ce39`); po opravě scrape
+  našel 199 nových inzerátů a porovnání 11 nových shod.
+- Testy k 2026-12-25: backend 238/238, frontend 40/40.
+
 ### Přidáno (2026-12-21 až 2026-12-22)
 - **MCP server pro AI agenty**: endpoint `POST /mcp` (Streamable HTTP) se 112
   nástroji `inzerty_*` ve třídách rizika R/W/X/D, scopes podle klíče,

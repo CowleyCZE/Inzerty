@@ -1,5 +1,12 @@
 # 🎯 SKILL: Inzerty Development
 
+> **Historický dokument (označeno 2026-12-25).** Popisuje dřívější stav
+> před MCP propojením s Muse a nemusí odpovídat aktuálnímu kódu ani
+> provozu. Aktuální stav: `README.md`, `docs/mcp-tools.md`,
+> `docs/muse-propojeni.md` a `docs/manualni-kroky.md`. Nepoužívat jako
+> seznam aktuálních úkolů ani jako autoritu pro práci na projektu.
+
+
 **Domain**: Full-stack development for Inzerty arbitrage application (React + Node.js + TypeScript)
 
 **Purpose**: Accelerate development by providing comprehensive knowledge about project structure, conventions, components, hooks, services, and backend architecture.

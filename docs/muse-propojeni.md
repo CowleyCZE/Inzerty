@@ -5,11 +5,20 @@ vystavený jen uvnitř tailnetu přes Tailscale Serve na cestě `/mcp`.
 REST API i GUI zůstávají lokální, nic se nevystavuje do internetu
 (žádný Funnel).
 
+## Aktuální stav (2026-12-25)
+
+Propojení je živé od 2026-12-21: Serve jen na `/mcp`, host
+`cowley-thinkbook-15-g2-itl.tail2e2abc.ts.net`, write scope R+W+X = 113
+nástrojů (katalog 117), main i notebook na commitu `7f9ce39`. Přes tento
+kanál běží i automatizace (ranní digest ~7:30, follow-up sweep ~8:00;
+limity v `docs/manualni-kroky.md`). Návod níže je záložní/reinstalační
+postup pro případ nového notebooku nebo rozbitého Serve.
+
 ## Předpoklady a rozhodnutí
 
 - Tailscale Personal plán zdarma je jen pro **nekomerční** použití.
   Pokud Inzerty slouží ke komerční arbitráži, je potřeba placený plán,
-  nebo jiné řešení — rozhodnutí je na Cowleym před zapnutím.
+  nebo jiné řešení — rozhodnutí bylo na Cowleym před zapnutím (propojení běží od 2026-12-21).
 - Muse už je připojená k tailnetu a notebook je v něm vidět.
 - Klíče se generují a ukládají jen lokálně do `backend/.env`,
   nikdy do chatu ani do gitu.

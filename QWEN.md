@@ -1,5 +1,12 @@
 # QWEN.md — Pracovní instrukce pro Autonomního Lead Fullstack Developera
 
+> **Historický dokument (označeno 2026-12-25).** Popisuje dřívější stav
+> před MCP propojením s Muse a nemusí odpovídat aktuálnímu kódu ani
+> provozu. Aktuální stav: `README.md`, `docs/mcp-tools.md`,
+> `docs/muse-propojeni.md` a `docs/manualni-kroky.md`. Nepoužívat jako
+> seznam aktuálních úkolů ani jako autoritu pro práci na projektu.
+
+
 ---
 
 ## 🎭 Role

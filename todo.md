@@ -5,6 +5,8 @@
 > a nemusí odpovídat aktuálnímu kódu — tvrzení o hotových funkcích tu nejsou
 > ověřená. Aktuální stav: `README.md` a `docs/` (MCP nástroje:
 > `docs/mcp-tools.md`, manuální kroky: `docs/manualni-kroky.md`).
+> Nepoužívat jako seznam aktuálních úkolů ani ověřený stav funkcí.
+
 
 ## 🔄 Aktuální úkoly
 

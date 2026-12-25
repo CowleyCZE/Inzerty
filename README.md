@@ -2,6 +2,12 @@
 
 Webová aplikace pro **scrapování, ukládání a porovnávání inzerátů** mobilních telefonů (nabídka vs. poptávka) z Bazoš.cz. Cíl je najít **arbitrážní příležitosti** (koupit levněji, prodat dráž) a rovnou ukázat potenciální zisk.
 
+Aktuální stav k 2026-12-25: GitHub `main` i notebook běží na commitu
+`7f9ce39`, backend/DB/Ollama v pořádku, model `all-minilm:22m` (jen
+embeddingy; generativní Ollama model se neinstaluje, návrhy zpráv píše Muse).
+Katalog MCP nástrojů: 117 (R65/W42/X6/D4), write scope vidí 113.
+Testy: backend 238/238, frontend 40/40, build zelený.
+
 ---
 
 ## 📋 Funkce aplikace
@@ -16,31 +22,46 @@ Webová aplikace pro **scrapování, ukládání a porovnávání inzerátů** m
 - **One-click šablony zpráv** pro prodávající i kupující
 - **Export do CSV**
 - **Denní report** stavu (nové/kontaktováno/uzavřeno)
-- **Alerty** na TOP příležitosti (Telegram, Email, Discord)
+- **Alerty** na TOP příležitosti (provozně jen ranní digest do chatu; Telegram/Email/Discord integrace existují, ale nejsou nastavené)
 
 ### ✅ Autonomní AI Vyjednávání
 
 - Heuristika (regex, ne AI) analyzuje sentiment obdržených zpráv a extrahuje nabídky.
 - Generování protinávrhů podle limitů zisku a historie vyjednávání. Automatické
-  vyjednávání je ve výchozím stavu vypnuté a zprávy na Bazoši se odesílají ručně.
+  vyjednávání je ve výchozím stavu vypnuté.
+- Zprávy protistranám: aplikace ani MCP na Bazoš nic neodesílají (Bazoš nemá
+API); zprávy odesílá Muse přes prohlížeč. Bazoš od 2026 vyžaduje pro
+odeslání zprávy i zobrazení telefonního čísla telefonní ověření a ověřovací
+platbu 1 Kč platnou 1 rok — telefonní ověření proběhlo, platba zatím blokuje
+první odeslání. Pravidla šablon (commit `b0b5d08`): Cowley nefiguruje jako
+prostředník — prodávajícímu vystupuje jako kupující, kupujícímu jako
+prodávající; osobní předání se nenabízí ani nezmiňuje, preferuje se zaslání
+na dobírku; žádné formulace prozrazující, že telefon ještě nemá (např.
+„záruční doklad ještě ověřím").
 
 ### ✅ Fraud Detection & Bezpečnost
 
 - Heuristické skórování rizika podvodu (cena, podezřelá slova, konverzace, reputace).
 - Kritické riziko automaticky přidá prodejce na Watchlist.
 
-### ✅ Plánovač schůzek a Kalendář
+### ⚠️ Plánovač schůzek a Kalendář (legacy, provozně nepoužívaný)
 
 - Šablonové návrhy míst k předání podle města (Google Places není připojené, vyžaduje API klíč).
 - Ručně odesílané připomínky do GUI (WebSocket) a přímý iCal export plánovaných událostí.
-  Automatický scheduler upomínek zatím není implementovaný.
+- Provozně se osobní předání nenabízí (viz pravidla zpráv výše), takže
+  plánovač není součástí doporučeného postupu obchodu.
 
 ### ✅ Inkrementální scraping
 
 - Scraper automaticky ukládá checkpointy (`brand + ad_type`)
-- Při dalším běhu stahuje jen nové inzeráty
-- Umí se zastavit na posledním známém URL a/nebo datu
-- Omezuje zbytečné requesty při častém spouštění
+- Výchozí limit scrapování je 100 inzerátů na značku+typ (commit `8897342`).
+Checkpoint (`brand + ad_type`) nezahazuje nové inzeráty z téhož dne a
+checkpoint URL scrape neukončuje — známé/starší inzeráty se přeskakují a běh
+končí až po sérii 20 z nich, na limitu, nebo na konci výpisu (commit
+`7f9ce39`).
+- Bazoš SK: scraper existuje, ověřovací scrape proběhl 2026-12-22; ceny
+  v EUR se ukládají přepočtené na Kč kurzem 24,49 (`EUR_CZK_RATE`
+  v `backend/.env`), text ceny zůstává v EUR. Automatizace scrapuje jen CZ.
 
 ### ✅ Spolehlivější scraping
 
@@ -55,6 +76,7 @@ Webová aplikace pro **scrapování, ukládání a porovnávání inzerátů** m
 - **Lokální keyword režim** – základní textové porovnání
 - **AI režim** – využívá Ollama embeddingy (výchozí model `all-minilm:22m`) pro porovnání
 - **Auto režim** – automaticky se přepíná podle dostupnosti Ollama
+- Práh matchingu je 85 (rozhodnutí 2026-12-22, nemění se bez schválení)
 
 ### ✅ Arbitrážní skóre
 
@@ -70,6 +92,33 @@ Webová aplikace pro **scrapování, ukládání a porovnávání inzerátů** m
   ani živé ověření — viz varování v sekci Konfigurace.
 
 ---
+
+### ✅ Noční dávka 2026-12-24 (REST/MCP)
+
+Noční dávka 2026-12-24 (commit `2eb648c`) přidala 7 funkcí — zatím jen
+přes REST/MCP, GUI zapojení není hotové:
+
+- tržní cena modelu (`inzerty_market_price`: medián/kvartily, odchylka od mediánu),
+- kalkulačka čistého zisku (`inzerty_profit_calculate`: doprava oběma směry,
+  dobírka, odhady označené v assumptions),
+- digest jedním voláním (`inzerty_digest_summary`: počty, TOP shody,
+  kandidáti na alert, pipeline, follow-upy po splatnosti),
+- automatický follow-up +2 dny při přechodu obchodu do stavu `contacted`,
+- čerstvost shod (`staleRisk` v seznamu/detailu shod),
+- historie cen inzerátů (tabulka `ad_price_history`,
+  `inzerty_ads_price_history`, příznak `offerPriceDrop` u shod; plní se od
+  nasazení 2026-12-24),
+- detekce duplicitních inzerátů (`inzerty_ads_duplicates`).
+
+### ✅ Automatizace Muse
+
+Automatizace Muse je zapnutá (limity potvrzené Cowleym 2026-12-22, i o
+víkendu): ranní digest kolem 7:30 (inkrementální scrape Bazoš CZ max 1×
+denně, porovnání, TOP shody do chatu, alert při zisku ≥ 1 500 Kč a skóre
+≥ 70) a follow-up sweep kolem 8:00 jen jako návrh bez změn. Notebook musí
+ráno běžet, jinak se běh neprovede a nahlásí se nedostupnost. Další scraping
+nad tento rámec jen s výslovným souhlasem Cowleyho. TOP shody chodí jen do
+chatu — Telegram/Discord/webhook se nenastavují.
 
 ## 💻 Technologie
 
@@ -263,7 +312,7 @@ GRANT ALL ON SCHEMA public TO inzerty_user;
 > [!TIP]
 > Tabulky se vytvoří automaticky při prvním spuštění backendu díky funkci `initDb()`. Není potřeba manuálně spouštět SQL skripty.
 
-#### Konfigurace v .env
+#### Konfigurace v .envv
 
 Vytvořte nebo upravte soubor `backend/.env`:
 
@@ -318,7 +367,7 @@ ollama serve
 # Běží na http://localhost:11434
 ```
 
-#### Konfigurace v .en
+#### Konfigurace v .env
 
 ```bash
 # V backend/.env
@@ -432,7 +481,6 @@ nečte, takže nastavení proxy nemá žádný účinek.
 ## 📞 Podpora
 
 Máte problém? Otevřete [Issue](https://github.com/CowleyCZE/Inzerty/issues) na GitHubu.
-# Webhook test
 
 
 ---
@@ -445,25 +493,40 @@ Máte problém? Otevřete [Issue](https://github.com/CowleyCZE/Inzerty/issues) n
 - Dlouhé operace běží jako joby: `POST /jobs/scrape|compare|automation|recalculate`, stav `GET /jobs/:id`, zrušení `POST /jobs/:id/cancel`, události `GET /events?after=<id>`. Zápisy se auditují (bez tajemství).
 - Alerty (Telegram/Discord/e-mail webhook), Sheets webhook a SMTP e-mail skutečně odesílají a při chybě vrací poctivou chybu. Přímé Google Sheets API bez OAuth účtu vrací 501; použijte Apps Script webhook.
 - Mazání DB/logů vyžaduje tělo `{"confirm":"SMAZAT"}`; před mazáním SQLite vzniká záloha v `backend/backups/`.
-- CI (GitHub Actions) zatím v repu není — hotový workflow čeká na ruční přidání
-  (`.github/workflows/ci.yml`): `npm ci`, typecheck, testy a build frontendu i backendu.
-  Návod: `docs/manualni-kroky.md` (tamtéž rotace tajemství z historie repa).
+- CI (GitHub Actions) běží z `.github/workflows/ci.yml` (commit `c5e0cdd`):
+  `npm ci`, typecheck, testy a build frontendu i backendu.
+- Manuální body jsou uzavřené kromě prvního reálného obchodu; stav a
+  rozhodnutí: `docs/manualni-kroky.md`.
 - `MOCK_SCRAPE=1` je jen testovací režim scrapingu (inzeráty `mock.local`);
   při `NODE_ENV=production` se ignoruje.
-- Zprávy na Bazoši se odesílají vždy ručně — aplikace připraví návrh zprávy
-  a eviduje konverzaci, sama na Bazoš nic neposílá (žádné API).
-- Známá omezení: zrušení jobu je kooperativní (mezi kroky, ne uprostřed HTTP požadavku scraperu); embedding-only Ollama model (`all-minilm:22m`) neumí generovat text — AI zprávy pak vrací označený `source: "fallback"`. PostgreSQL režim je experimentální (bez integračních testů a živého ověření), proxy rotace a automatický scheduler nejsou implementované. Historické plány v `dokumentace/`, `todo.md` a `opravy-todo.md` neodpovídají aktuálnímu kódu — aktuální je README a `docs/`.
+- Zprávy protistranám: aplikace ani MCP na Bazoš nic neodesílají (Bazoš nemá
+  API); zprávy odesílá Muse přes prohlížeč. Bazoš od 2026 vyžaduje pro
+  odeslání zprávy i zobrazení telefonního čísla telefonní ověření a ověřovací
+  platbu 1 Kč platnou 1 rok — telefonní ověření proběhlo, platba zatím blokuje
+  první odeslání. Pravidla šablon (commit `b0b5d08`): Cowley nefiguruje jako
+  prostředník — prodávajícímu vystupuje jako kupující, kupujícímu jako
+  prodávající; osobní předání se nenabízí ani nezmiňuje, preferuje se zaslání
+  na dobírku; žádné formulace prozrazující, že telefon ještě nemá (např.
+  „záruční doklad ještě ověřím").
+- Známá omezení: zrušení jobu je kooperativní (mezi kroky, ne uprostřed HTTP požadavku scraperu); embedding-only Ollama model (`all-minilm:22m`) neumí generovat text — AI zprávy pak vrací označený `source: "fallback"`. PostgreSQL režim je experimentální (bez integračních testů a živého ověření), proxy rotace není implementovaná a scheduler není v aplikaci (ranní běhy zajišťuje Muse, viz Automatizace výše). Historické plány v `dokumentace/`, `todo.md` a `opravy-todo.md` neodpovídají aktuálnímu kódu — aktuální je README a `docs/`.
 
 ---
 
 ## 🤖 MCP server pro AI agenty (fáze 2+3, R/W/X/D nástroje)
 
-Backend vystavuje MCP endpoint `POST /mcp` (Streamable HTTP, stateless) se 112
-nástroji `inzerty_*`: R čtení (60), W zápis (42), X externí dopad (6, rate
+Backend vystavuje MCP endpoint `POST /mcp` (Streamable HTTP, stateless) se 117
+nástroji `inzerty_*`: R čtení (65), W zápis (42), X externí dopad (6, rate
 limity), D destruktivní (4, dvoufázově přes confirm_token, před mazáním
-záloha). Zápisy podporují `idempotency_key`, dlouhé operace běží jako joby.
-Katalog: `docs/mcp-tools.md`. Propojení s Muse přes Tailscale:
-`docs/muse-propojeni.md`.
+záloha). Write scope vidí 113 nástrojů (R+W+X). Zápisy podporují
+`idempotency_key`, dlouhé operace běží jako joby. Katalog:
+`docs/mcp-tools.md`.
+
+Propojení s Muse je živé od 2026-12-21: MCP jen přes Tailscale Serve na
+cestě `/mcp` (host `cowley-thinkbook-15-g2-itl.tail2e2abc.ts.net`), REST API
+(`127.0.0.1:3001`) a GUI (`http://localhost:5173`) zůstávají lokální na
+notebooku. Vzdálená aktualizace backendu `inzerty_system_update` běží
+dvoufázově (dry-run → souhlas Cowleyho → confirm token) a jen na výslovný
+pokyn. Detail: `docs/muse-propojeni.md`.
 
 Zapnutí: v `backend/.env` nastavte dlouhé náhodné klíče `MCP_API_KEY` (scope
 read), `MCP_WRITE_KEY` (R+W+X) a `MCP_ADMIN_KEY` (vše) a restartujte backend.
