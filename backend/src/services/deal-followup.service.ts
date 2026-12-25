@@ -33,26 +33,14 @@ interface OpenFollowup {
 
 /** Otevřený follow-up = pending/claimed v schedule, nebo follow_up_at v meta (stav != done). */
 const findOpenFollowup = async (matchKey: string): Promise<OpenFollowup | null> => {
-  const scheduleRows = await queryAll<any>(
-    `SELECT scheduled_at FROM followup_schedule
+  const scheduleRows = await queryAll<any>(`SELECT scheduled_at FROM followup_schedule
      WHERE match_key = ? AND status IN ('pending', 'claimed')
-     ORDER BY scheduled_at ASC LIMIT 1`,
-    [matchKey],
-    `SELECT scheduled_at FROM followup_schedule
-     WHERE match_key = $1 AND status IN ('pending', 'claimed')
-     ORDER BY scheduled_at ASC LIMIT 1`,
-    [matchKey],
-  );
+     ORDER BY scheduled_at ASC LIMIT 1`, [matchKey]);
   if (scheduleRows.length > 0) {
     const at = scheduleRows[0].scheduled_at;
     return { scheduledAt: at instanceof Date ? at.toISOString() : (at ?? null) };
   }
-  const metaRows = await queryAll<any>(
-    `SELECT follow_up_at, follow_up_state FROM match_meta WHERE match_key = ? LIMIT 1`,
-    [matchKey],
-    `SELECT follow_up_at, follow_up_state FROM match_meta WHERE match_key = $1 LIMIT 1`,
-    [matchKey],
-  );
+  const metaRows = await queryAll<any>(`SELECT follow_up_at, follow_up_state FROM match_meta WHERE match_key = ? LIMIT 1`, [matchKey]);
   const meta = metaRows[0];
   if (
     meta?.follow_up_at &&

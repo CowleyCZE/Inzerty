@@ -28,12 +28,7 @@ const defaultSettings: NegotiationSettings = {
 };
 
 export const loadNegotiationSettings = async (): Promise<NegotiationSettings> => {
-  const row = await queryOne<any>(
-    `SELECT * FROM negotiation_settings WHERE id = 1`,
-    [],
-    `SELECT * FROM negotiation_settings WHERE id = 1`,
-    [],
-  );
+  const row = await queryOne<any>(`SELECT * FROM negotiation_settings WHERE id = 1`, []);
   if (!row) return defaultSettings;
   return {
     enabled: !!row.enabled,
@@ -46,9 +41,8 @@ export const loadNegotiationSettings = async (): Promise<NegotiationSettings> =>
 };
 
 export const saveNegotiationSettings = async (settings: NegotiationSettings): Promise<void> => {
-  await runQuery(
-    `INSERT INTO negotiation_settings (id, enabled, min_profit, max_discount_percent, auto_accept_threshold, max_auto_negotiations, require_manual_final, updated_at)
-     VALUES (1, ?, ?, ?, ?, ?, ?, ${usingPostgresTimestamp()})
+  await runQuery(`INSERT INTO negotiation_settings (id, enabled, min_profit, max_discount_percent, auto_accept_threshold, max_auto_negotiations, require_manual_final, updated_at)
+     VALUES (1, ?, ?, ?, ?, ?, ?, ${sqliteNow()})
      ON CONFLICT (id) DO UPDATE SET
        enabled = excluded.enabled,
        min_profit = excluded.min_profit,
@@ -56,23 +50,10 @@ export const saveNegotiationSettings = async (settings: NegotiationSettings): Pr
        auto_accept_threshold = excluded.auto_accept_threshold,
        max_auto_negotiations = excluded.max_auto_negotiations,
        require_manual_final = excluded.require_manual_final,
-       updated_at = excluded.updated_at`,
-    [boolToInt(settings.enabled), settings.minProfit, settings.maxDiscountPercent, settings.autoAcceptThreshold, settings.maxAutoNegotiations, boolToInt(settings.requireManualFinal)],
-    `INSERT INTO negotiation_settings (id, enabled, min_profit, max_discount_percent, auto_accept_threshold, max_auto_negotiations, require_manual_final, updated_at)
-     VALUES (1, $1, $2, $3, $4, $5, $6, NOW())
-     ON CONFLICT (id) DO UPDATE SET
-       enabled = EXCLUDED.enabled,
-       min_profit = EXCLUDED.min_profit,
-       max_discount_percent = EXCLUDED.max_discount_percent,
-       auto_accept_threshold = EXCLUDED.auto_accept_threshold,
-       max_auto_negotiations = EXCLUDED.max_auto_negotiations,
-       require_manual_final = EXCLUDED.require_manual_final,
-       updated_at = NOW()`,
-    [settings.enabled, settings.minProfit, settings.maxDiscountPercent, settings.autoAcceptThreshold, settings.maxAutoNegotiations, settings.requireManualFinal],
-  );
+       updated_at = excluded.updated_at`, [boolToInt(settings.enabled), settings.minProfit, settings.maxDiscountPercent, settings.autoAcceptThreshold, settings.maxAutoNegotiations, boolToInt(settings.requireManualFinal)]);
 };
 
-const usingPostgresTimestamp = (): string => 'datetime(\'now\')';
+const sqliteNow = (): string => 'datetime(\'now\')';
 const boolToInt = (value: boolean): number => (value ? 1 : 0);
 
 const extractPrice = (value: string | number | null | undefined): number => {
@@ -271,12 +252,7 @@ export const history = async (req: Request, res: Response): Promise<void> => {
 };
 
 export const logs = async (_req: Request, res: Response): Promise<void> => {
-  const rows = await queryAll<any>(
-    `SELECT * FROM negotiation_history ORDER BY created_at DESC LIMIT 200`,
-    [],
-    `SELECT * FROM negotiation_history ORDER BY created_at DESC LIMIT 200`,
-    [],
-  );
+  const rows = await queryAll<any>(`SELECT * FROM negotiation_history ORDER BY created_at DESC LIMIT 200`, []);
   res.json({
     logs: rows.map((row) => ({
       id: row.id,

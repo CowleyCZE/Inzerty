@@ -13,9 +13,6 @@ vi.mock('../database.js', () => ({
   markMatchStale: vi.fn(() => true),
   updateAdModelAi: vi.fn(),
   updateAdEmbedding: vi.fn(),
-  usingPostgres: vi.fn(() => false),
-  isPgVectorAvailable: vi.fn(() => false),
-  getPgVectorSimilarities: vi.fn(),
 }));
 
 vi.mock('../utils/logger.js', () => ({

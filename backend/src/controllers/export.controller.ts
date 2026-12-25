@@ -23,12 +23,7 @@ const defaultConfig: SheetsConfig = {
 };
 
 const loadConfig = async (): Promise<SheetsConfig> => {
-  const row = await queryOne<any>(
-    `SELECT * FROM export_settings WHERE id = 1`,
-    [],
-    `SELECT * FROM export_settings WHERE id = 1`,
-    [],
-  );
+  const row = await queryOne<any>(`SELECT * FROM export_settings WHERE id = 1`, []);
   if (!row) return defaultConfig;
   return {
     apiKey: row.api_key || '',
@@ -40,8 +35,7 @@ const loadConfig = async (): Promise<SheetsConfig> => {
 };
 
 const saveConfig = async (config: SheetsConfig): Promise<void> => {
-  await runQuery(
-    `INSERT INTO export_settings (id, api_key, spreadsheet_id, sheet_name, webhook_url, use_webhook, updated_at)
+  await runQuery(`INSERT INTO export_settings (id, api_key, spreadsheet_id, sheet_name, webhook_url, use_webhook, updated_at)
      VALUES (1, ?, ?, ?, ?, ?, datetime('now'))
      ON CONFLICT (id) DO UPDATE SET
        api_key = excluded.api_key,
@@ -49,19 +43,7 @@ const saveConfig = async (config: SheetsConfig): Promise<void> => {
        sheet_name = excluded.sheet_name,
        webhook_url = excluded.webhook_url,
        use_webhook = excluded.use_webhook,
-       updated_at = excluded.updated_at`,
-    [config.apiKey, config.spreadsheetId, config.sheetName, config.webhookUrl, config.useWebhook ? 1 : 0],
-    `INSERT INTO export_settings (id, api_key, spreadsheet_id, sheet_name, webhook_url, use_webhook, updated_at)
-     VALUES (1, $1, $2, $3, $4, $5, NOW())
-     ON CONFLICT (id) DO UPDATE SET
-       api_key = EXCLUDED.api_key,
-       spreadsheet_id = EXCLUDED.spreadsheet_id,
-       sheet_name = EXCLUDED.sheet_name,
-       webhook_url = EXCLUDED.webhook_url,
-       use_webhook = EXCLUDED.use_webhook,
-       updated_at = NOW()`,
-    [config.apiKey, config.spreadsheetId, config.sheetName, config.webhookUrl, config.useWebhook],
-  );
+       updated_at = excluded.updated_at`, [config.apiKey, config.spreadsheetId, config.sheetName, config.webhookUrl, config.useWebhook ? 1 : 0]);
 };
 
 export const rowsToCsv = (rows: Array<Record<string, any>>): string => {

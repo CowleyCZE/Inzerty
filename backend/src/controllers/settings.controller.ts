@@ -15,7 +15,7 @@ export const sanitizeSettings = (value: unknown, depth = 0): unknown => {
   if (value && typeof value === 'object') {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      // Boolean/číslo/null nemůže nést tajemství (např. příznak useProxy),
+      // Boolean/číslo/null nemůže nést tajemství (např. boolean příznak),
       // řetězce a objekty s tajemství-znějícím klíčem se dál zahazují.
       if (SECRET_KEY.test(k) && v !== null && typeof v !== 'boolean' && typeof v !== 'number') continue;
       out[k] = sanitizeSettings(v, depth + 1);

@@ -50,13 +50,9 @@ class RuntimeLogger {
 
     this.logs.push(entry);
     // Perzistence do runtime_logs (fire-and-forget, nesmí shodit volajícího)
-    void import('../database/connection.js').then(async ({ getSqliteDb, getPgPool, usingPostgres }) => {
-      if (usingPostgres()) {
-        await getPgPool().query('INSERT INTO runtime_logs (level, message, created_at) VALUES ($1, $2, $3)', [type, message, entry.timestamp]);
-      } else {
-        const db = await getSqliteDb();
-        await db.run('INSERT INTO runtime_logs (level, message, created_at) VALUES (?, ?, ?)', [type, message, entry.timestamp]);
-      }
+    void import('../database/connection.js').then(async ({ getSqliteDb }) => {
+      const db = await getSqliteDb();
+      await db.run('INSERT INTO runtime_logs (level, message, created_at) VALUES (?, ?, ?)', [type, message, entry.timestamp]);
     }).catch(() => undefined);
 
     // Omezit počet záznamů

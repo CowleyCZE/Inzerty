@@ -18,7 +18,7 @@
  */
 import { getDealPipeline } from '../database.js';
 import { queryAll } from '../utils/db-helpers.js';
-import { usingPostgres } from '../database/connection.js';
+
 import { normalizeLocation, normalizeSimilarityScore, parseRealisticPrice } from '../utils/ad-classification.js';
 import { adFreshness, staleRiskFor, type StaleRisk } from '../utils/freshness.js';
 import { getPriorityScore } from '../controllers/priority.controller.js';
@@ -81,36 +81,19 @@ const riskFlagsFor = (m: {
 export const getDigestSummary = async (options: { limit?: number | null } = {}) => {
   const limit = clampDigestLimit(options.limit);
   const now = new Date();
-  const resolvedFalse = usingPostgres() ? 'false' : '0';
+  const resolvedFalse = '0';
 
   const [adRows, matchCountRows, matchRows, pipeline, metaFollowups, scheduleFollowups] =
     await Promise.all([
-      queryAll<any>(
-        `SELECT COALESCE(source, 'unknown') AS source, ad_type, COUNT(*) AS c
-         FROM ads GROUP BY COALESCE(source, 'unknown'), ad_type`,
-        [],
-        `SELECT COALESCE(source, 'unknown') AS source, ad_type, COUNT(*) AS c
-         FROM ads GROUP BY COALESCE(source, 'unknown'), ad_type`,
-        [],
-      ),
-      queryAll<any>(
-        `SELECT COUNT(*) AS total,
+      queryAll<any>(`SELECT COALESCE(source, 'unknown') AS source, ad_type, COUNT(*) AS c
+         FROM ads GROUP BY COALESCE(source, 'unknown'), ad_type`, []),
+      queryAll<any>(`SELECT COUNT(*) AS total,
            SUM(CASE WHEN ${ACTIVE_WHERE(resolvedFalse)} THEN 1 ELSE 0 END) AS active
          FROM matches m
          JOIN ads a1 ON a1.id = m.offer_id
          JOIN ads a2 ON a2.id = m.demand_id
-         LEFT JOIN match_meta mm ON mm.match_key = (COALESCE(a1.url, a1.id) || '__' || COALESCE(a2.url, a2.id))`,
-        [],
-        `SELECT COUNT(*) AS total,
-           SUM(CASE WHEN ${ACTIVE_WHERE(resolvedFalse)} THEN 1 ELSE 0 END) AS active
-         FROM matches m
-         JOIN ads a1 ON a1.id = m.offer_id
-         JOIN ads a2 ON a2.id = m.demand_id
-         LEFT JOIN match_meta mm ON mm.match_key = (COALESCE(a1.url, a1.id) || '__' || COALESCE(a2.url, a2.id))`,
-        [],
-      ),
-      queryAll<any>(
-        `SELECT m.similarity_score, m.created_at,
+         LEFT JOIN match_meta mm ON mm.match_key = (COALESCE(a1.url, a1.id) || '__' || COALESCE(a2.url, a2.id))`, []),
+      queryAll<any>(`SELECT m.similarity_score, m.created_at,
            (COALESCE(a1.url, a1.id) || '__' || COALESCE(a2.url, a2.id)) AS match_key,
            a1.id AS offer_id, a1.title AS offer_title, a1.price AS offer_price,
            a1.price_value AS offer_price_value, a1.location AS offer_location,
@@ -134,50 +117,11 @@ export const getDigestSummary = async (options: { limit?: number | null } = {}) 
              AND COALESCE(fh2.is_resolved, ${resolvedFalse}) = ${resolvedFalse}
            ORDER BY fh2.analyzed_at DESC, fh2.id DESC LIMIT 1
          )
-         WHERE ${ACTIVE_WHERE(resolvedFalse)}`,
-        [],
-        `SELECT m.similarity_score, m.created_at,
-           (COALESCE(a1.url, a1.id) || '__' || COALESCE(a2.url, a2.id)) AS match_key,
-           a1.id AS offer_id, a1.title AS offer_title, a1.price AS offer_price,
-           a1.price_value AS offer_price_value, a1.location AS offer_location,
-           a1.url AS offer_url, a1.brand AS offer_brand,
-           a1.date_posted AS offer_date_posted, a1.posted_at AS offer_posted_at, a1.scraped_at AS offer_scraped_at,
-           a2.id AS demand_id, a2.title AS demand_title, a2.price AS demand_price,
-           a2.price_value AS demand_price_value, a2.location AS demand_location,
-           a2.url AS demand_url, a2.brand AS demand_brand,
-           a2.date_posted AS demand_date_posted, a2.posted_at AS demand_posted_at, a2.scraped_at AS demand_scraped_at,
-           mm.status AS meta_status, mm.priority AS meta_priority,
-           mm.resolved AS meta_resolved, mm.last_action_at AS meta_last_action_at,
-           mm.follow_up_at AS meta_follow_up_at,
-           fh.risk_level AS fraud_risk_level, fh.risk_score AS fraud_risk_score
-         FROM matches m
-         JOIN ads a1 ON a1.id = m.offer_id
-         JOIN ads a2 ON a2.id = m.demand_id
-         LEFT JOIN match_meta mm ON mm.match_key = (COALESCE(a1.url, a1.id) || '__' || COALESCE(a2.url, a2.id))
-         LEFT JOIN fraud_analysis_history fh ON fh.id = (
-           SELECT fh2.id FROM fraud_analysis_history fh2
-           WHERE fh2.match_key = (COALESCE(a1.url, a1.id) || '__' || COALESCE(a2.url, a2.id))
-             AND COALESCE(fh2.is_resolved, ${resolvedFalse}) = ${resolvedFalse}
-           ORDER BY fh2.analyzed_at DESC, fh2.id DESC LIMIT 1
-         )
-         WHERE ${ACTIVE_WHERE(resolvedFalse)}`,
-        [],
-      ),
+         WHERE ${ACTIVE_WHERE(resolvedFalse)}`, []),
       getDealPipeline(),
-      queryAll<any>(
-        `SELECT follow_up_at, follow_up_state FROM match_meta
-         WHERE follow_up_at IS NOT NULL AND follow_up_at <> '' AND COALESCE(resolved, 0) = 0`,
-        [],
-        `SELECT follow_up_at, follow_up_state FROM match_meta
-         WHERE follow_up_at IS NOT NULL AND follow_up_at <> '' AND COALESCE(resolved, false) = false`,
-        [],
-      ),
-      queryAll<any>(
-        `SELECT scheduled_at FROM followup_schedule WHERE status IN ('pending', 'claimed')`,
-        [],
-        `SELECT scheduled_at FROM followup_schedule WHERE status IN ('pending', 'claimed')`,
-        [],
-      ),
+      queryAll<any>(`SELECT follow_up_at, follow_up_state FROM match_meta
+         WHERE follow_up_at IS NOT NULL AND follow_up_at <> '' AND COALESCE(resolved, 0) = 0`, []),
+      queryAll<any>(`SELECT scheduled_at FROM followup_schedule WHERE status IN ('pending', 'claimed')`, []),
     ]);
 
   // --- Inzeráty: nabídky/poptávky celkem a podle zdroje ---

@@ -5,18 +5,13 @@
  * aby přežila restart backendu.
  */
 
-import { getSqliteDb, getPgPool, usingPostgres } from '../connection.js';
+import { getSqliteDb } from '../connection.js';
 
 export const getAppConfig = async <T extends Record<string, unknown>>(key: string): Promise<T | null> => {
   let raw: string | undefined;
 
-  if (usingPostgres()) {
-    const res = await getPgPool().query('SELECT value FROM app_config WHERE key = $1', [key]);
-    raw = (res.rows as { value: string }[])[0]?.value;
-  } else {
-    const db = await getSqliteDb();
-    raw = (await db.get<{ value: string }>('SELECT value FROM app_config WHERE key = ?', [key]))?.value;
-  }
+  const db = await getSqliteDb();
+raw = (await db.get<{ value: string }>('SELECT value FROM app_config WHERE key = ?', [key]))?.value;
 
   if (raw === undefined) return null;
   try {
@@ -29,14 +24,7 @@ export const getAppConfig = async <T extends Record<string, unknown>>(key: strin
 export const saveAppConfig = async (key: string, value: Record<string, unknown>): Promise<void> => {
   const json = JSON.stringify(value);
 
-  if (usingPostgres()) {
-    await getPgPool().query(
-      `INSERT INTO app_config (key, value, updated_at) VALUES ($1, $2, NOW())
-       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`,
-      [key, json],
-    );
-    return;
-  }
+  
 
   const db = await getSqliteDb();
   await db.run(

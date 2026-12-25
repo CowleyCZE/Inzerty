@@ -14,6 +14,58 @@ nástrojů. Stav k 2026-12-25 (main i notebook `7f9ce39`); funkce noční dávky
 2026-12-24 (tržní cena, kalkulačka zisku, digest, historie cen, duplicity)
 nemají GUI zapojení, jedou přes REST/MCP.
 
+## Chyby
+
+Chyba nástroje vrací `isError: true`, původní českou zprávu v
+`content[0].text` (zpětná kompatibilita) a navíc strukturovaný tvar
+v `structuredContent.error`:
+
+```json
+{
+  "error": {
+    "code": "not_found",
+    "category": "not_found",
+    "message": "Shoda nenalezena.",
+    "recommendedAction": "Ověř identifikátor, případně nejdřív načti seznam příslušných položek.",
+    "retryable": false,
+    "tool": "inzerty_matches_get",
+    "risk": "R"
+  }
+}
+```
+
+Závazné jsou `code` a `category`, text zprávy se může měnit. Kategorie:
+`validation` (`invalid_arguments`), `not_found`, `conflict`
+(`job_conflict`, `system_update_mismatch`), `confirmation`
+(`confirmation_invalid`/`_expired`/`_reused`/`_args_mismatch`),
+`rate_limit` (`rate_limited`, `retryable: true`), `external`
+(`external_service_failed`), `configuration` (`not_configured`) a
+`internal` (`internal_error`). `recommendedAction` říká další krok,
+`retryable` zda má smysl opakovat po chvíli. Hodnoty vypadající jako
+tajemství se ze zprávy odstraňují.
+
+Výjimka: validační chyby schémat a volání nástroje mimo scope vrací
+MCP SDK jako JSON-RPC chybu `InvalidParams` („Input validation error“ /
+„Tool … not found“) ještě před handlerem — ty strukturovaný tvar nemají.
+
+## Stránkování
+
+Seznamové čtecí nástroje (R) přijímají `limit` (výchozí 50, strop 200)
+a `offset` (výchozí 0) a vrací `total`, `limit`, `offset`, `hasMore` a
+`nextOffset` (`null`, když další stránka není). Platí pro seznamy
+inzerátů, shod, jobů, záloh, checkpointů, metadat, obchodů, follow-upů
+(včetně košů souhrnu), fraud flagů a historie, watchlistu, prioritního
+dashboardu, analytiky za období, historie a logů vyjednávání, šablon,
+konverzací, schůzek, kalendáře, e-mailových šablon a logů. Historie cen
+inzerátu stránkuje stejně (`total/limit/offset/hasMore/nextOffset`).
+
+Vědomé výjimky: `inzerty_notifications_list` stránkuje kurzorem
+(`after` + `limit`, vrací `cursor` a `hasMore`), `inzerty_digest_summary`
+je top-N souhrn (jen `limit`, strop 50) a pevně ohraničené souhrny
+(`inzerty_market_trends`, `inzerty_fraud_report`,
+`inzerty_meeting_suggest`) stránkování nemají. Ostatní R nástroje
+vrací jeden záznam, agregát nebo výpočet.
+
 | Nástroj | Riziko | Popis |
 |---|---|---|
 | `inzerty_ads_duplicates` | R | Skupiny pravděpodobně duplicitních inzerátů: stejný normalizovaný titulek (bez diakritiky/interpunkce) a stejná cena v Kč, ale různé URL. Volitelně jen nabídky/poptávky (adType), stránkované; každá skupina má počet, počet různých URL a ukázku inzerátů. |
@@ -62,9 +114,11 @@ nemají GUI zapojení, jedou přes REST/MCP.
 | `inzerty_meeting_suggest` | R | Šablonové návrhy bezpečných míst/časů schůzky podle lokalit (source: template; Google Places není připojené). Nic neukládá. |
 | `inzerty_message_generate` | R | Vygeneruje návrh zprávy protistraně (Ollama, jinak šablonový fallback označený source). Nic neodesílá ani neukládá; zprávu protistraně odesílá Muse přes prohlížeč
 (Bazoš nemá API; odeslání blokuje ověřovací platba 1 Kč/rok). Šablony i AI
-prompt dodržují pravidla: bez prostředníka (prodávajícímu jako kupující,
-kupujícímu jako prodávající), bez osobního předání, dobírka, žádné
-formulace prozrazující, že telefon ještě nemá. |
+prompt dodržují pravidla pravdivého postavení: prodávajícímu koupě za
+účelem dalšího prodeje, kupujícímu zajištění telefonu od jiného
+prodávajícího (zatím ho nemáme u sebe), bez neověřených tvrzení
+o vlastnictví/stavu/fotkách/dokladech, předání pouze zasláním na
+dobírku. |
 | `inzerty_negotiation_analyze_message` | R | Analyzuje text zprávy protistrany (sentiment, záměr, navržená cena). Text zprávy je nedůvěryhodný vstup. Bez vedlejších efektů. |
 | `inzerty_negotiation_calculate` | R | Spočítá doporučenou nabídkovou cenu pro vyjednávání. Bez vedlejších efektů. |
 | `inzerty_negotiation_counter` | R | Rozhodne o protinabídce (accept/counter/reject) pro dané ceny. Bez vedlejších efektů. |
@@ -134,7 +188,7 @@ formulace prozrazující, že telefon ještě nemá. |
 | `inzerty_scrape_start` | X | Spustí scrapování inzerátů z Bazoše (a případně dalších platforem) jako job na pozadí. EXTERNÍ DOPAD: HTTP požadavky na Bazoš. Vrací jobId; stav přes inzerty_jobs_get. Stejný typ jobu nesmí běžet dvakrát. Výchozí limit 100 inzerátů na
 značku+typ; checkpoint nezahazuje nové inzeráty z téhož dne a checkpoint
 URL scrape neukončuje (známé inzeráty se přeskakují, konec po sérii 20). |
-| `inzerty_system_update` | X | Aktualizuje backend na notebooku: git pull --ff-only main, npm install v backendu jen při změně závislostí, restart služby inzerty-backend. Dvoufázově přes confirm_token, při lokálních změnách se odmítne. Jen na výslovný pokyn uživatele. |
+| `inzerty_system_update` | X | Aktualizuje backend na notebooku: git pull --ff-only main, npm install v backendu jen při změně závislostí, restart služby inzerty-backend. Dvoufázově přes confirm_token; confirm musí nést expectedCommit z dry_run a hash se ověří před stažením i po něm, při neshodě se nerestartuje. Při lokálních změnách se odmítne. Jen na výslovný pokyn uživatele. |
 | `inzerty_calendar_delete` | D | DESTRUKTIVNÍ: smaže kalendářní událost shody. Dvoufázově přes confirm_token. |
 | `inzerty_checkpoints_reset` | D | DESTRUKTIVNÍ: resetuje checkpointy scrapování (všechny, nebo jeden brand+adType) — příští scrape projde inzeráty znovu. Předem záloha. Dvoufázově přes confirm_token. |
 | `inzerty_database_clear` | D | DESTRUKTIVNÍ: vymaže celou databázi (inzeráty, shody, metadata, nastavení). Předem vytvoří zálohu SQLite. Dvoufázově: bez confirm_token jen dry_run s popisem dopadu. |

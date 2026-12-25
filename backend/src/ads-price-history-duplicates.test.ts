@@ -15,7 +15,7 @@ import {
   getDuplicateAdGroups, normalizeDuplicateTitle, type AdInput,
 } from './database/repositories/ads.repository.js';
 import { saveMatch } from './database/repositories/matches.repository.js';
-import { getAdPriceHistory, listDuplicateAds, listMatches, getMatch } from './services/catalog.service.js';
+import { getAdPriceHistory, listDuplicateAds, listMatches, getMatch, listAds } from './services/catalog.service.js';
 import { readTools } from './mcp/read-tools.js';
 
 const ad = (over: Partial<AdInput>): AdInput => ({
@@ -226,5 +226,22 @@ describe('Historie cen a duplicity inzerátů', () => {
     const dup: any = await duplicates!.handler({ adType: 'nabidka' }, { scope: 'read' });
     expect(dup.total).toBe(1);
     expect(dup.groups[0].count).toBe(2);
+  });
+
+  it('hledání v popisu a getMatch přes id klíč (SQLite placeholdery)', async () => {
+    await saveAd(ad({ description: 'Baterie 91 procent, unikátní popis xyz' }));
+    await saveAd(ad({
+      id: 'd1', title: 'Koupím iPhone 13 Pro', price: '12 000 Kč',
+      url: 'https://example.cz/d1', ad_type: 'poptavka', description: 'Sháním',
+    }));
+    const found = await listAds({ search: 'unikátní popis xyz', limit: 10, offset: 0 });
+    expect(found.total).toBe(1);
+    expect(found.ads[0]?.id).toBe('a1');
+
+    await saveMatch('a1', 'd1', 95, false);
+    const byIdKey = await getMatch('a1__d1');
+    expect(byIdKey?.offer?.id).toBe('a1');
+    const searched = await listMatches({ search: 'Koupím iPhone', limit: 10, offset: 0 });
+    expect(searched.total).toBe(1);
   });
 });

@@ -4,7 +4,7 @@
  * Database operations for meeting_feedback table
  */
 
-import { getSqliteDb, getPgPool, usingPostgres } from '../connection.js';
+import { getSqliteDb } from '../connection.js';
 import type { MeetingFeedbackRow } from '../types.js';
 
 export interface MeetingFeedbackInput {
@@ -18,15 +18,7 @@ export interface MeetingFeedbackInput {
  * Save meeting feedback
  */
 export const saveMeetingFeedback = async (input: MeetingFeedbackInput): Promise<void> => {
-  if (usingPostgres()) {
-    const pool = getPgPool();
-    await pool.query(
-      `INSERT INTO meeting_feedback (match_key, rating, feedback_text, would_meet_again, submitted_at)
-       VALUES ($1, $2, $3, $4, NOW())`,
-      [input.matchKey, input.rating, input.feedbackText || null, input.wouldMeetAgain ? 1 : 0],
-    );
-    return;
-  }
+  
 
   const db = await getSqliteDb();
   await db.run(
@@ -40,15 +32,7 @@ export const saveMeetingFeedback = async (input: MeetingFeedbackInput): Promise<
  * Get meeting feedback for a match
  */
 export const getMeetingFeedback = async (matchKey: string): Promise<MeetingFeedbackRow | null> => {
-  if (usingPostgres()) {
-    const pool = getPgPool();
-    const res = await pool.query(
-      `SELECT * FROM meeting_feedback WHERE match_key = $1`,
-      [matchKey],
-    );
-    const row = (res.rows as MeetingFeedbackRow[])[0];
-    return row !== undefined ? row : null;
-  }
+  
 
   const db = await getSqliteDb();
   const row = await db.get<MeetingFeedbackRow>(
@@ -67,34 +51,7 @@ export const getFeedbackStats = async (): Promise<{
   wouldMeetAgainPercent: number;
   ratingDistribution: Record<number, number>;
 }> => {
-  if (usingPostgres()) {
-    const pool = getPgPool();
-    const res = await pool.query(`
-      SELECT
-        COUNT(*) as total_feedbacks,
-        AVG(rating) as avg_rating,
-        COUNT(*) FILTER (WHERE would_meet_again = true) * 100.0 / COUNT(*) as would_meet_again_percent,
-        COUNT(*) FILTER (WHERE rating = 1) as rating_1,
-        COUNT(*) FILTER (WHERE rating = 2) as rating_2,
-        COUNT(*) FILTER (WHERE rating = 3) as rating_3,
-        COUNT(*) FILTER (WHERE rating = 4) as rating_4,
-        COUNT(*) FILTER (WHERE rating = 5) as rating_5
-      FROM meeting_feedback
-    `);
-    const row = res.rows[0] as any;
-    return {
-      totalFeedbacks: parseInt(row.total_feedbacks || '0', 10),
-      avgRating: parseFloat(row.avg_rating || '0'),
-      wouldMeetAgainPercent: parseFloat(row.would_meet_again_percent || '0'),
-      ratingDistribution: {
-        1: parseInt(row.rating_1 || '0', 10),
-        2: parseInt(row.rating_2 || '0', 10),
-        3: parseInt(row.rating_3 || '0', 10),
-        4: parseInt(row.rating_4 || '0', 10),
-        5: parseInt(row.rating_5 || '0', 10),
-      },
-    };
-  }
+  
 
   const db = await getSqliteDb();
   const row = await db.get<any>(`
@@ -127,14 +84,7 @@ export const getFeedbackStats = async (): Promise<{
  * Get feedback by rating
  */
 export const getFeedbackByRating = async (rating: number): Promise<MeetingFeedbackRow[]> => {
-  if (usingPostgres()) {
-    const pool = getPgPool();
-    const res = await pool.query(
-      `SELECT * FROM meeting_feedback WHERE rating = $1 ORDER BY submitted_at DESC`,
-      [rating],
-    );
-    return res.rows as MeetingFeedbackRow[];
-  }
+  
 
   const db = await getSqliteDb();
   return db.all<MeetingFeedbackRow[]>(
@@ -147,14 +97,7 @@ export const getFeedbackByRating = async (rating: number): Promise<MeetingFeedba
  * Get recent feedback
  */
 export const getRecentFeedback = async (limit = 10): Promise<MeetingFeedbackRow[]> => {
-  if (usingPostgres()) {
-    const pool = getPgPool();
-    const res = await pool.query(
-      `SELECT * FROM meeting_feedback ORDER BY submitted_at DESC LIMIT $1`,
-      [limit],
-    );
-    return res.rows as MeetingFeedbackRow[];
-  }
+  
 
   const db = await getSqliteDb();
   return db.all<MeetingFeedbackRow[]>(

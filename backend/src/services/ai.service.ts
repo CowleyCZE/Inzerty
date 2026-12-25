@@ -192,14 +192,15 @@ Kontext obchodu:
 
 ${side === 'seller' ? `
 Kontaktujeme PRODÁVAJÍCÍHO (${counterpart.title}):
-- Vystupujeme jako KUPUJÍCÍ, který chce telefon pro sebe
-- Nikdy nezmiňovat prostředníka, dalšího zájemce ani přeprodej
+- Jsme kupující a telefon kupujeme za účelem dalšího prodeje; tento účel
+  v první zprávě pravdivě přiznat, netvrdit osobní užívání
 ` : `
 Kontaktujeme KUPUJÍCÍHO (${counterpart.title}):
-- Vystupujeme jako PRODÁVAJÍCÍ, který telefon vlastní a prodává
-- Nikdy nezmiňovat prostředníka ani že telefon teprve sháníme
-- Nabízený telefon: ${otherSide.title}
-- Naše cena: ${otherSide.price}
+- Telefon zatím nemáme u sebe; můžeme ho pro kupujícího zajistit od
+  jiného prodávajícího. Netvrdit vlastnictví ani dostupnost, dokud
+  nejsou ověřené
+- Telefon, který bychom zajistili: ${otherSide.title}
+- Cena z poptávky kupujícího: ${counterpart.price}
 `}
 
 ${previousMessages.length > 0 ? `
@@ -211,11 +212,13 @@ Styl komunikace: ${userStyle}
 Kanál: ${channel}
 
 DŮLEŽITÉ POŽADAVKY:
-1. Zpráva musí znít lidsky, ne jako bot
-2. Nikdy nepoužívat fráze jako "Inzerty Bot", "automatizovaná zpráva", "AI"
-3. Být zdvořilý ale přímý
-4. ${side === 'seller' ? 'Vystupovat jako kupující: zeptat se, zda je inzerát stále aktivní, na stav, kondici baterie, doklad o koupi a příslušenství' : 'Vystupovat jako prodávající: zeptat se, zda poptávka stále platí, a nabídnout telefon bez neověřených tvrzení o testování'}
-5. Nikdy nenabízet ani nezmiňovat osobní předání; předání vždy zasláním (dobírka/převod po domluvě)
+1. Zpráva musí být přirozená a zdvořilá, ale přímá
+2. Pravdivě přiznat postavení: prodávajícímu koupi za účelem dalšího
+   prodeje, kupujícímu zajištění telefonu od jiného prodávajícího
+3. Netvrdit vlastnictví, osobní užívání, stav, fotky ani doklady, které
+   nejsou ověřené; dostupnost a cenu uvádět podmíněně do ověření
+4. ${side === 'seller' ? 'Zeptat se, zda je inzerát stále aktivní, na stav, kondici baterie, doklad o koupi a příslušenství' : 'Zeptat se, zda poptávka stále platí, a nabídnout zajištění telefonu s ověřením dostupnosti, stavu a dokladů před potvrzením'}
+5. Předání vždy pouze zasláním na dobírku; osobní předání nenabízet
 6. Maximálně ${channel === 'sms' ? '50 slov' : channel === 'bazos' ? '100 slov' : '150 slov'}
 
 Formát odpovědi JSON:
@@ -280,23 +283,24 @@ export const generateFallbackMessage = (context: MessageContext): string => {
   const counterpart = side === 'seller' ? match.offer : match.demand;
   const otherSide = side === 'seller' ? match.demand : match.offer;
 
-  // Vystupujeme vždy přímo: pro prodávajícího jako kupující, pro
-  // kupujícího jako prodávající. Nikdy nezmiňovat prostředníka ani
-  // osobní předání — předání je vždy zasláním.
+  // Pravdivé postavení (audit 2026-12-25, bod 8): prodávajícímu
+  // přiznat koupi za účelem dalšího prodeje, kupujícímu zajištění
+  // telefonu od jiného prodávajícího. Předání vždy jen zasláním
+  // na dobírku, osobní předání se nenabízí.
   if (side === 'seller') {
     return `Dobrý den,
 
-je Váš inzerát "${counterpart.title}" za ${counterpart.price} stále aktivní? Měl bych o telefon zájem.
+je Váš inzerát "${counterpart.title}" za ${counterpart.price} stále aktivní? Telefon bych koupil za účelem dalšího prodeje, proto se ptám na stav, kondici baterie, doklad o koupi a původní příslušenství.
 
-Můžete mi prosím napsat více o stavu telefonu, kondici baterie a zda máte doklad o koupi a původní příslušenství? Zaslal byste telefon na dobírku?
+Předání prosím pouze zasláním na dobírku.
 
 Děkuji a hezký den`;
   } else {
     return `Dobrý den,
 
-platí stále Vaše poptávka "${counterpart.title}"? Prodávám ${otherSide.title} za ${otherSide.price}.
+platí stále Vaše poptávka "${counterpart.title}"? Telefon zatím nemám u sebe — mohu ho pro Vás zajistit od jiného prodávajícího za ${counterpart.price}.
 
-Rád Vám pošlu více informací a fotky. Telefon bych zaslal na dobírku, případně po domluvě jiným způsobem.
+Než cokoli potvrdím, ověřím dostupnost, stav a doklady a pošlu Vám zjištěné informace. Předání by bylo pouze zasláním na dobírku.
 
 Děkuji a hezký den`;
   }

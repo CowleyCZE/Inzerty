@@ -33,11 +33,12 @@ Testy: backend 238/238, frontend 40/40, build zelený.
 API); zprávy odesílá Muse přes prohlížeč. Bazoš od 2026 vyžaduje pro
 odeslání zprávy i zobrazení telefonního čísla telefonní ověření a ověřovací
 platbu 1 Kč platnou 1 rok — telefonní ověření proběhlo, platba zatím blokuje
-první odeslání. Pravidla šablon (commit `b0b5d08`): Cowley nefiguruje jako
-prostředník — prodávajícímu vystupuje jako kupující, kupujícímu jako
-prodávající; osobní předání se nenabízí ani nezmiňuje, preferuje se zaslání
-na dobírku; žádné formulace prozrazující, že telefon ještě nemá (např.
-„záruční doklad ještě ověřím").
+první odeslání. Pravidla šablon (audit 2026-12-25, bod 8): zprávy pravdivě přiznávají
+postavení — prodávajícímu koupi za účelem dalšího prodeje, kupujícímu,
+že telefon zatím nemáme u sebe a můžeme ho zajistit od jiného
+prodávajícího; netvrdí se vlastnictví, stav, fotky ani doklady bez
+ověření a předání je vždy pouze zasláním na dobírku, osobní předání se
+nenabízí.
 
 ### ✅ Fraud Detection & Bezpečnost
 
@@ -68,8 +69,8 @@ končí až po sérii 20 z nich, na limitu, nebo na konci výpisu (commit
 - Rotace `User-Agent` headers
 - Náhodné zpoždění mezi požadavky
 - Retry logika + exponenciální backoff + jitter pro chyby (`429/5xx/408` a síťové chyby)
-- Proxy rotace **není implementovaná** — `SCRAPER_PROXY_URLS` v nastavení jen
-  generuje úryvek do `.env`, scraper proměnnou nečte.
+- Proxy rotace **není implementovaná ani nastavitelná** — požadavky scraperu
+  jdou vždy přímo.
 
 ### ✅ Porovnání inzerátů (AI / bez AI)
 
@@ -84,12 +85,9 @@ končí až po sérii 20 z nich, na limitu, nebo na konci výpisu (commit
 - Frontend umí filtrovat minimální zisk
 - Řazení výsledků podle výnosnosti
 
-### ⚠️ PostgreSQL + pgvector (experimentální)
+### Databáze
 
-- **Výchozí a podporovaný režim:** SQLite (bezstarostné spuštění bez konfigurace)
-- **Experimentálně:** PostgreSQL (`DB_CLIENT=postgres` + `DATABASE_URL`), volitelně
-  pgvector pro výpočty podobnosti přímo v databázi. Režim nemá integrační testy
-  ani živé ověření — viz varování v sekci Konfigurace.
+- Jen SQLite (`backend/inzerty.db`, volitelně `SQLITE_PATH`); PostgreSQL režim byl odstraněn (audit 2026-12-25, bod 9).
 
 ---
 
@@ -126,7 +124,7 @@ chatu — Telegram/Discord/webhook se nenastavují.
 |--------|-------|
 | **Frontend** | React 19, TypeScript, Vite |
 | **Backend** | Node.js, Express, Axios, Cheerio |
-| **Databáze** | SQLite (default), PostgreSQL (experimentální) |
+| **Databáze** | SQLite |
 | **AI** | Ollama (výchozí `all-minilm:22m`, jen embeddingy) |
 | **Jazyk** | TypeScript (97.9%) |
 
@@ -250,103 +248,7 @@ Všechny nastavení se provádějí přes **environment proměnné** v souboru `
 # Aplikace automaticky použije SQLite databázi: backend/inzerty.db
 ```
 
-### 2️⃣ PostgreSQL (experimentální, nedoporučeno pro ostrý provoz)
-
-> [!WARNING]
-> PostgreSQL režim je **experimentální**: kód existuje, ale nemá integrační
-> testy proti živé databázi a nebyl živě ověřený. Výchozí a podporovaná je
-> SQLite. Přepnutí znamená prázdnou novou databázi — data se ze SQLite
-> automaticky nemigrují, zálohy SQLite (`backend/backups/`) v PG režimu
-> nevznikají a některé dotazy můžou selhat na rozdílech dialektů. Rozhodnutí
-> o přechodu je na provozovateli; před přepnutím si zálohujte SQLite soubor
-> a počítejte s návratem přes `DB_CLIENT=sqlite`.
-
-Pokud přesto chcete vyzkoušet PostgreSQL místo SQLite:
-
-#### Instalace PostgreSQL (Linux/macOS)
-
-**macOS (Homebrew):**
-
-```bash
-brew install postgresql
-brew services start postgresql
-```
-
-**Ubuntu/Debian:**
-
-```bash
-# Instalace postgreSQL (verze 16 odpovídá Ubuntu 24.04)
-sudo apt-get install postgresql postgresql-contrib postgresql-16-pgvector
-sudo systemctl start postgresql
-```
-
-**Windows:**
-
-- Stáhněte z [postgresql.org](https://www.postgresql.org/download/windows/)
-- Spusťte instalátor
-
-#### Vytvoření databáze a uživatele
-
-Nejjednodušší způsob je použít utilitu `psql` (interactive terminal).
-
-```bash
-# Přihlášení jako superuživatel postgres (Linux)
-sudo -u postgres psql
-
-# NEBO přihlášení pod vaším uživatelem (pokud máte práva)
-psql -U postgres
-
-# V PostgreSQL terminálu (postupně zadejte příkazy):
-CREATE DATABASE inzerty;
-CREATE USER inzerty_user WITH PASSWORD 'tvoje_heslo';
-GRANT ALL PRIVILEGES ON DATABASE inzerty TO inzerty_user;
-
-# Pokud používáte novější PostgreSQL (15+), je potřeba povolit schéma pro uživatele:
-\c inzerty
-GRANT ALL ON SCHEMA public TO inzerty_user;
-
-# Ukončení psql
-\q
-```
-
-> [!TIP]
-> Tabulky se vytvoří automaticky při prvním spuštění backendu díky funkci `initDb()`. Není potřeba manuálně spouštět SQL skripty.
-
-#### Konfigurace v .envv
-
-Vytvořte nebo upravte soubor `backend/.env`:
-
-```bash
-# Databáze (experimentální režim, viz varování výše)
-DB_CLIENT=postgres
-DATABASE_URL="postgresql://inzerty_user:tvoje_hesla@localhost:5432/inzerty"
-
-```
-
-pgvector se detekuje automaticky podle nainstalované extension `vector`
-v databázi; proměnná `ENABLE_PGVECTOR` se v kódu nečte.
-
-#### Instalace pgvector (pokročilé)
-
-Extension `vector` musí být povolena v konkrétní databázi.
-
-```bash
-# Pokud jste stále v psql, přepněte se do databáze 'inzerty':
-\c inzerty
-
-# Pokud jste v shellu (terminálu), připojte se přímo k databáze:
-# psql -U postgres -d inzerty
-
-# Následně spusťte SQL příkaz pro aktivaci:
-CREATE EXTENSION IF NOT EXISTS vector;
-
-# Ověření:
-SELECT * FROM pg_extension WHERE extname = 'vector';
-```
-
----
-
-### 3️⃣ Ollama - AI porovnání inzerátů
+### 2️⃣ Ollama - AI porovnání inzerátů
 
 Pokud chcete používat AI pro inteligentní porovnání inzerátů:
 
@@ -389,36 +291,20 @@ curl http://localhost:11434/api/tags
 
 ---
 
-### 4️⃣ Proxy pool pro scraper (neimplementováno)
-
-Proxy rotace zatím **není implementovaná**: nastavení v GUI umí vygenerovat
-úryvek `SCRAPER_PROXY_URLS=...` do `.env`, ale scraper tuhle proměnnou nečte
-a všechny požadavky jdou přímo. Nepoužívejte ji jako funkční ochranu proti
-rate limitům; ohleduplná frekvence scrapingu je na provozovateli.
-
----
-
 ## 📝 Příklad .env souboru
 
 Vytvořte soubor `backend/.env` s následujícím obsahem:
 
 ```bash
 # ===== DATABASE =====
-# SQLite (default)
-# DB_CLIENT=sqlite
-# DATABASE_URL=./inzerty.db
-
-# PostgreSQL (experimentální — výchozí je SQLite, viz varování výše)
-# DB_CLIENT=postgres
-# DATABASE_URL="postgresql://inzerty_user:tvoje_hesla@localhost:5432/inzerty"
+# Jen SQLite (backend/inzerty.db, volitelně SQLITE_PATH)
+# SQLITE_PATH=./inzerty.db
 
 # ===== OLLAMA (AI) =====
 OLLAMA_URL="http://localhost:11434"
 OLLAMA_MODEL="all-minilm:22m"
 # MODE=auto  # auto, ai, keyword
 
-# ===== PROXY (volitelné) =====
-# SCRAPER_PROXY_URLS="http://proxy1:8080,http://proxy2:8080"
 
 # ===== SERVER =====
 NODE_ENV=development
@@ -440,16 +326,6 @@ rm -rf node_modules package-lock.json
 npm install
 ```
 
-### PostgreSQL nejedná
-
-```bash
-# Ověřte, zda PostgreSQL běží
-sudo systemctl status postgresql
-
-# Otestujte připojení
-psql -U postgres -d inzerty
-```
-
 ### Ollama se nespojuje
 
 ```bash
@@ -460,11 +336,6 @@ curl http://localhost:11434/api/tags
 ollama serve
 ```
 
-##### Proxy nefungují
-
-Proxy rotace není implementovaná (viz výše) — `SCRAPER_PROXY_URLS` scraper
-nečte, takže nastavení proxy nemá žádný účinek.
-
 ---
 
 ## 📌 Poznámky
@@ -474,7 +345,6 @@ nečte, takže nastavení proxy nemá žádný účinek.
 - Respektujte `robots.txt` a terms of service
 - Používejte rozumnou frekvenci (nespamujte server)
 - Zvažte dopad na provoz cílového webu
-- Mějte vypnuté proxy během vývoje pro ladění
 
 ---
 
@@ -503,12 +373,12 @@ Máte problém? Otevřete [Issue](https://github.com/CowleyCZE/Inzerty/issues) n
   API); zprávy odesílá Muse přes prohlížeč. Bazoš od 2026 vyžaduje pro
   odeslání zprávy i zobrazení telefonního čísla telefonní ověření a ověřovací
   platbu 1 Kč platnou 1 rok — telefonní ověření proběhlo, platba zatím blokuje
-  první odeslání. Pravidla šablon (commit `b0b5d08`): Cowley nefiguruje jako
-  prostředník — prodávajícímu vystupuje jako kupující, kupujícímu jako
-  prodávající; osobní předání se nenabízí ani nezmiňuje, preferuje se zaslání
-  na dobírku; žádné formulace prozrazující, že telefon ještě nemá (např.
-  „záruční doklad ještě ověřím").
-- Známá omezení: zrušení jobu je kooperativní (mezi kroky, ne uprostřed HTTP požadavku scraperu); embedding-only Ollama model (`all-minilm:22m`) neumí generovat text — AI zprávy pak vrací označený `source: "fallback"`. PostgreSQL režim je experimentální (bez integračních testů a živého ověření), proxy rotace není implementovaná a scheduler není v aplikaci (ranní běhy zajišťuje Muse, viz Automatizace výše). Historické plány v `dokumentace/`, `todo.md` a `opravy-todo.md` neodpovídají aktuálnímu kódu — aktuální je README a `docs/`.
+  první odeslání. Pravidla šablon (audit 2026-12-25, bod 8): zprávy pravdivě
+  přiznávají postavení — prodávajícímu koupi za účelem dalšího prodeje,
+  kupujícímu, že telefon zatím nemáme u sebe a můžeme ho zajistit od jiného
+  prodávajícího; netvrdí se vlastnictví, stav, fotky ani doklady bez ověření
+  a předání je vždy pouze zasláním na dobírku, osobní předání se nenabízí.
+- Známá omezení: zrušení jobu je kooperativní (mezi kroky, ne uprostřed HTTP požadavku scraperu); embedding-only Ollama model (`all-minilm:22m`) neumí generovat text — AI zprávy pak vrací označený `source: "fallback"`. Databáze je jen SQLite, proxy rotace není implementovaná ani nastavitelná a scheduler není v aplikaci (ranní běhy zajišťuje Muse, viz Automatizace výše). Historické plány v `docs/archive/` (`dokumentace/`, `todo.md`, `opravy-todo.md`, `refaktorovani/`) neodpovídají aktuálnímu kódu — aktuální je README a `docs/`.
 
 ---
 
@@ -522,7 +392,7 @@ záloha). Write scope vidí 113 nástrojů (R+W+X). Zápisy podporují
 `docs/mcp-tools.md`.
 
 Propojení s Muse je živé od 2026-12-21: MCP jen přes Tailscale Serve na
-cestě `/mcp` (host `cowley-thinkbook-15-g2-itl.tail2e2abc.ts.net`), REST API
+cestě `/mcp` (host `<tvoje-adresa-tailscale>`), REST API
 (`127.0.0.1:3001`) a GUI (`http://localhost:5173`) zůstávají lokální na
 notebooku. Vzdálená aktualizace backendu `inzerty_system_update` běží
 dvoufázově (dry-run → souhlas Cowleyho → confirm token) a jen na výslovný

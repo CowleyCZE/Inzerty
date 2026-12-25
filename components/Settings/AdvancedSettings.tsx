@@ -8,14 +8,6 @@ interface AdvancedSettingsProps {
   setOllamaUrl: (val: string) => void;
   signature: string;
   setSignature: (val: string) => void;
-  usePostgres: boolean;
-  setUsePostgres: (val: boolean) => void;
-  postgresUrl: string;
-  setPostgresUrl: (val: string) => void;
-  useProxy: boolean;
-  setUseProxy: (val: boolean) => void;
-  proxyPool: string;
-  setProxyPool: (val: string) => void;
   handleClearDb: () => void;
   isClearingDb: boolean;
 }
@@ -24,10 +16,6 @@ export const AdvancedSettings: React.FC<AdvancedSettingsProps> = ({
   draft, setDraft,
   ollamaUrl, setOllamaUrl,
   signature, setSignature,
-  usePostgres, setUsePostgres,
-  postgresUrl, setPostgresUrl,
-  useProxy, setUseProxy,
-  proxyPool, setProxyPool,
   handleClearDb, isClearingDb,
 }) => {
   return (
@@ -69,27 +57,7 @@ export const AdvancedSettings: React.FC<AdvancedSettingsProps> = ({
           <span className="text-[10px] bg-sky-900/40 text-sky-400 px-1 rounded font-bold border border-sky-800 tracking-wide">EXPERIMENTAL</span>
         </h3>
         
-        <div className="space-y-3">
-          <label className="inline-flex items-center gap-2 text-sm text-slate-300 cursor-pointer hover:text-white transition-colors">
-            <input type="checkbox" checked={usePostgres} onChange={(e) => setUsePostgres(e.target.checked)} className="w-4 h-4 rounded text-sky-600 focus:ring-sky-500 bg-slate-800 border-slate-700" />
-            Použít PostgreSQL <span className="text-xs text-slate-500">(jinak výchozí SQLite)</span>
-          </label>
-          
-          {usePostgres && (
-            <input value={postgresUrl} onChange={(e) => setPostgresUrl(e.target.value)} className="w-full bg-slate-700 border border-slate-600 rounded p-2 text-xs font-mono text-emerald-400 animate-in fade-in slide-in-from-top-1 duration-200" placeholder="postgresql://..." />
-          )}
-          
-          <div className="h-[1px] bg-slate-700 my-2"></div>
-          
-          <label className="inline-flex items-center gap-2 text-sm text-slate-300 cursor-pointer hover:text-white transition-colors">
-            <input type="checkbox" checked={useProxy} onChange={(e) => setUseProxy(e.target.checked)} className="w-4 h-4 rounded text-sky-600 focus:ring-sky-500 bg-slate-800 border-slate-700" />
-            Použít Proxy Pool <span className="text-xs text-slate-500">(proti zablokování)</span>
-          </label>
-          
-          {useProxy && (
-            <textarea value={proxyPool} onChange={(e) => setProxyPool(e.target.value)} rows={3} className="w-full bg-slate-700 border border-slate-600 rounded p-2 text-xs font-mono text-amber-400 animate-in fade-in slide-in-from-top-1 duration-200" placeholder="http://proxy1:8080\nhttp://proxy2:8080" />
-          )}
-        </div>
+        <p className="text-xs text-slate-400">Databáze: SQLite (backend/inzerty.db).</p>
 
         <div className="mt-5 pt-4 border-t border-slate-700 flex justify-between items-center">
           <span className="text-xs text-slate-500 font-medium italic">Správa databáze:</span>

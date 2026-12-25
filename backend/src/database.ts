@@ -7,7 +7,7 @@
 
 // Core Connection & Utils
 export * from './database/connection.js';
-export { initDb, isPgVectorAvailable, clearDatabase } from './database/init.js';
+export { initDb, clearDatabase } from './database/init.js';
 export { runTransaction, runTransactionWithRetry, runBatch } from './database/transactions.js';
 export type { TransactionCallback } from './database/transactions.js';
 
@@ -15,12 +15,7 @@ export type { TransactionCallback } from './database/transactions.js';
 export * from './database/types.js';
 
 // Schema & Builders
-export { 
-  POSTGRES_SCHEMA, 
-  SQLITE_SCHEMA, 
-  POSTGRES_COLUMN_MIGRATIONS, 
-  SQLITE_COLUMN_MIGRATIONS 
-} from './database/schema.js';
+export { SQLITE_SCHEMA, SQLITE_COLUMN_MIGRATIONS } from './database/schema.js';
 export type { SqliteColumnMigration } from './database/schema.js';
 export * from './database/query-builders/match-filters.query-builder.js';
 

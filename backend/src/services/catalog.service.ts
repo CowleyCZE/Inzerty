@@ -3,15 +3,13 @@
  * Kanonický match_key = offerUrl__demandUrl (fallback id).
  */
 import { queryAll, queryOne } from '../utils/index.js';
-import { usingPostgres } from '../database/connection.js';
+
 import { normalizeLocation, normalizeSimilarityScore, parseRealisticPrice } from '../utils/ad-classification.js';
 import { adFreshness, staleRiskFor } from '../utils/freshness.js';
 import {
   getAdPriceHistoryRows, getDuplicateAdGroups, getLatestOfferPriceDrops,
   type DuplicateAdGroup, type OfferPriceDrop,
 } from '../database/repositories/ads.repository.js';
-
-const ph = (i: number): string => (usingPostgres() ? `$${i}` : '?');
 
 export interface AdsFilter {
   brand?: string | undefined; adType?: string | undefined; source?: string | undefined; search?: string | undefined; location?: string | undefined;
@@ -21,12 +19,12 @@ export interface AdsFilter {
 export const listAds = async (f: AdsFilter): Promise<{ ads: any[]; total: number }> => {
   const where: string[] = [];
   const params: any[] = [];
-  const add = (cond: string, value: any) => { params.push(value); where.push(cond.replace('?', ph(params.length))); };
+  const add = (cond: string, value: any) => { params.push(value); where.push(cond); };
   if (f.brand) add('brand = ?', f.brand);
   if (f.adType) add('ad_type = ?', f.adType);
   if (f.source) add('source = ?', f.source);
   if (f.location) add('LOWER(location) LIKE ?', `%${f.location.toLowerCase()}%`);
-  if (f.search) { params.push(`%${f.search.toLowerCase()}%`); where.push(`(LOWER(title) LIKE ${ph(params.length)} OR LOWER(COALESCE(description,'')) LIKE ${ph(params.length)})`); }
+  if (f.search) { const q = `%${f.search.toLowerCase()}%`; params.push(q, q); where.push(`(LOWER(title) LIKE ? OR LOWER(COALESCE(description,'')) LIKE ?)`); }
   if (f.minPrice !== undefined) add('price_value >= ?', f.minPrice);
   if (f.maxPrice !== undefined) add('price_value <= ?', f.maxPrice);
   const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
@@ -35,13 +33,8 @@ export const listAds = async (f: AdsFilter): Promise<{ ads: any[]; total: number
     price_asc: 'price_value ASC', price_desc: 'price_value DESC', title: 'title ASC',
   };
   const order = sortMap[f.sort || 'newest'] || sortMap.newest;
-  const totalRow = await queryOne<any>(`SELECT COUNT(*) AS c FROM ads ${whereSql}`, params, `SELECT COUNT(*) AS c FROM ads ${whereSql}`, params);
-  const ads = await queryAll<any>(
-    `SELECT id, title, price, price_value, location, description, date_posted, url, image_url, ad_type, brand, scraped_at, source, external_id FROM ads ${whereSql} ORDER BY ${order} LIMIT ${ph(params.length + 1)} OFFSET ${ph(params.length + 2)}`,
-    [...params, f.limit, f.offset],
-    `SELECT id, title, price, price_value, location, description, date_posted, url, image_url, ad_type, brand, scraped_at, source, external_id FROM ads ${whereSql} ORDER BY ${order} LIMIT ${ph(params.length + 1)} OFFSET ${ph(params.length + 2)}`,
-    [...params, f.limit, f.offset],
-  );
+  const totalRow = await queryOne<any>(`SELECT COUNT(*) AS c FROM ads ${whereSql}`, params);
+  const ads = await queryAll<any>(`SELECT id, title, price, price_value, location, description, date_posted, url, image_url, ad_type, brand, scraped_at, source, external_id FROM ads ${whereSql} ORDER BY ${order} LIMIT ? OFFSET ?`, [...params, f.limit, f.offset]);
   // Stará data: lokalita slepená s PSČ a placeholder ceny se normalizují při čtení.
   for (const ad of ads) {
     if (ad.location) ad.location = normalizeLocation(ad.location);
@@ -51,10 +44,7 @@ export const listAds = async (f: AdsFilter): Promise<{ ads: any[]; total: number
 };
 
 export const getAd = async (idOrUrl: string): Promise<any | null> => {
-  const ad = await queryOne<any>(
-    'SELECT * FROM ads WHERE id = ? OR url = ? LIMIT 1', [idOrUrl, idOrUrl],
-    'SELECT * FROM ads WHERE id = $1 OR url = $1 LIMIT 1', [idOrUrl],
-  );
+  const ad = await queryOne<any>('SELECT * FROM ads WHERE id = ? OR url = ? LIMIT 1', [idOrUrl, idOrUrl]);
   if (ad) {
     if (ad.location) ad.location = normalizeLocation(ad.location);
     ad.price_value = parseRealisticPrice(ad.price_value ?? ad.price);
@@ -70,6 +60,9 @@ export interface AdPriceHistoryResult {
   }>;
   total: number;
   limit: number;
+  offset: number;
+  hasMore: boolean;
+  nextOffset: number | null;
 }
 
 /**
@@ -78,12 +71,13 @@ export interface AdPriceHistoryResult {
  * nejnovějšího, limit se stropem v repository.
  */
 export const getAdPriceHistory = async (options: {
-  id?: string | undefined; url?: string | undefined; limit?: number | undefined;
+  id?: string | undefined; url?: string | undefined; limit?: number | undefined; offset?: number | undefined;
 }): Promise<AdPriceHistoryResult | null> => {
   const ad = await getAd(String(options.id || options.url || ''));
   if (!ad) return null;
   const limit = Math.min(Math.max(Math.floor(options.limit ?? 50) || 50, 1), 200);
-  const { rows, total } = await getAdPriceHistoryRows(ad.id, limit);
+  const offset = Math.max(Math.floor(options.offset ?? 0) || 0, 0);
+  const { rows, total } = await getAdPriceHistoryRows(ad.id, limit, offset);
   return {
     ad: {
       id: ad.id, title: ad.title, url: ad.url, price: ad.price,
@@ -97,6 +91,9 @@ export const getAdPriceHistory = async (options: {
     })),
     total,
     limit,
+    offset,
+    hasMore: offset + limit < total,
+    nextOffset: offset + limit < total ? offset + limit : null,
   };
 };
 
@@ -134,11 +131,11 @@ const MATCH_SELECT = `
 export const listMatches = async (f: MatchesFilter): Promise<{ matches: any[]; total: number }> => {
   const where: string[] = [];
   const params: any[] = [];
-  const add = (cond: string, value: any) => { params.push(value); where.push(cond.replace('?', ph(params.length))); };
+  const add = (cond: string, value: any) => { params.push(value); where.push(cond); };
   if (f.brand) add('a1.brand = ?', f.brand);
-  if (f.search) { params.push(`%${f.search.toLowerCase()}%`); where.push(`(LOWER(a1.title) LIKE ${ph(params.length)} OR LOWER(a2.title) LIKE ${ph(params.length)})`); }
+  if (f.search) { const q = `%${f.search.toLowerCase()}%`; params.push(q, q); where.push(`(LOWER(a1.title) LIKE ? OR LOWER(a2.title) LIKE ?)`); }
   if (f.minProfit !== undefined) add('(COALESCE(a2.price_value,0) - COALESCE(a1.price_value,0)) >= ?', f.minProfit);
-  if (f.hideResolved) where.push(usingPostgres() ? '(mm.resolved IS NULL OR mm.resolved = FALSE)' : '(mm.resolved IS NULL OR mm.resolved = 0)');
+  if (f.hideResolved) where.push('(mm.resolved IS NULL OR mm.resolved = 0)');
   if (f.status) add('mm.status = ?', f.status);
   const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
   const sortMap: Record<string, string> = {
@@ -147,9 +144,9 @@ export const listMatches = async (f: MatchesFilter): Promise<{ matches: any[]; t
   };
   const order = sortMap[f.sort || 'profit_desc'] || sortMap.profit_desc;
   const countSql = `SELECT COUNT(*) AS c FROM matches m JOIN ads a1 ON a1.id=m.offer_id JOIN ads a2 ON a2.id=m.demand_id LEFT JOIN match_meta mm ON mm.match_key=(COALESCE(a1.url,a1.id)||'__'||COALESCE(a2.url,a2.id)) ${whereSql}`;
-  const totalRow = await queryOne<any>(countSql, params, countSql, params);
-  const sql = `${MATCH_SELECT} ${whereSql} ORDER BY ${order} LIMIT ${ph(params.length + 1)} OFFSET ${ph(params.length + 2)}`;
-  const rows = await queryAll<any>(sql, [...params, f.limit, f.offset], sql, [...params, f.limit, f.offset]);
+  const totalRow = await queryOne<any>(countSql, params);
+  const sql = `${MATCH_SELECT} ${whereSql} ORDER BY ${order} LIMIT ? OFFSET ?`;
+  const rows = await queryAll<any>(sql, [...params, f.limit, f.offset]);
   const drops = await getLatestOfferPriceDrops(rows.map((r) => r.offer_id));
   return { matches: rows.map((r) => shapeMatch(r, drops[r.offer_id] ?? null)), total: Number(totalRow?.c || 0) };
 };
@@ -185,8 +182,8 @@ const shapeMatch = (row: any, offerPriceDrop: OfferPriceDrop | null = null) => {
 };
 
 export const getMatch = async (matchKey: string): Promise<any | null> => {
-  const sql = `${MATCH_SELECT} WHERE (COALESCE(a1.url,a1.id)||'__'||COALESCE(a2.url,a2.id)) = ${ph(1)} OR (m.offer_id||'__'||m.demand_id) = ${ph(1)} LIMIT 1`;
-  const row = await queryOne<any>(sql, [matchKey], sql, [matchKey]);
+  const sql = `${MATCH_SELECT} WHERE (COALESCE(a1.url,a1.id)||'__'||COALESCE(a2.url,a2.id)) = ? OR (m.offer_id||'__'||m.demand_id) = ? LIMIT 1`;
+  const row = await queryOne<any>(sql, [matchKey, matchKey]);
   if (!row) return null;
   const drops = await getLatestOfferPriceDrops([row.offer_id]);
   return shapeMatch(row, drops[row.offer_id] ?? null);

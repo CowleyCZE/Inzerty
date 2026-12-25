@@ -15,6 +15,7 @@ import { safeEqual, getAllowedOrigins } from '../middleware/auth.js';
 import { audit } from '../services/jobs.service.js';
 import { readTools, type RiskClass, type ToolContext, type ToolDef } from './read-tools.js';
 import { writeTools } from './write-tools.js';
+import { toolErrorResult } from './errors.js';
 
 export type McpScope = ToolContext['scope'];
 
@@ -91,11 +92,13 @@ export const createMcpServer = (scope: McpScope): McpServer => {
           structuredContent: (result && typeof result === 'object' ? result : { value: result }) as Record<string, unknown>,
         };
       } catch (err) {
-        void audit(`mcp.${tool.name}`, { scope, risk: tool.risk, ok: false, error: err instanceof Error ? err.message : String(err) }, 'mcp');
-        return {
-          isError: true,
-          content: [{ type: 'text' as const, text: err instanceof Error ? err.message : 'Nástroj selhal.' }],
-        };
+        const { classified, ...result } = toolErrorResult(err, tool);
+        void audit(`mcp.${tool.name}`, {
+          scope, risk: tool.risk, ok: false,
+          error: result.structuredContent.error.message,
+          code: classified.code, category: classified.category,
+        }, 'mcp');
+        return result;
       }
     });
   }

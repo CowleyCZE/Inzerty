@@ -4,12 +4,16 @@
  * výslovné výjimky s důvodem), a když nástroj z matice neexistuje.
  * Matice pro člověka je v docs/mcp-akceptace.md.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readTools } from './mcp/read-tools.js';
-import { writeTools } from './mcp/write-tools.js';
+import { writeTools, __resetRateLimitsForTests } from './mcp/write-tools.js';
+import { McpToolError, classifyError, toolErrorResult } from './mcp/errors.js';
+import { initDb } from './database.js';
+import { closeDbConnections } from './database/connection.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -208,5 +212,98 @@ describe('Fáze 5: akceptační matice REST → MCP', () => {
     // Nástroje navíc bez přímé REST cesty (zálohy, detail šablony apod.) jsou povolené,
     // ale musí jich být málo a vědomě.
     expect(extra.length).toBeLessThanOrEqual(10);
+  });
+});
+
+describe('Strukturované chyby MCP (bod 6): chybový případ pro každou kategorii R/W/X/D', () => {
+  beforeAll(async () => {
+    process.env.SQLITE_PATH = path.join(
+      fs.mkdtempSync(path.join(os.tmpdir(), 'inzerty-mcp-errors-')), 'test.db',
+    );
+    await initDb();
+  }, 60000);
+
+  afterAll(async () => {
+    await closeDbConnections();
+  });
+
+  const tool = (name: string) => {
+    const found = [...readTools, ...writeTools].find((t) => t.name === name);
+    if (!found) throw new Error(`nástroj ${name} neexistuje`);
+    return found;
+  };
+  const expectToolError = async (
+    name: string, args: any, code: string, category: string,
+  ) => {
+    const t = tool(name);
+    const err = await t.handler(args, { scope: 'admin' }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(McpToolError);
+    const result = toolErrorResult(err, t);
+    // Zpětná kompatibilita: text chyby zůstává, struktura je navíc.
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toBe((err as Error).message);
+    expect(result.structuredContent.error).toMatchObject({
+      code, category, tool: name, risk: t.risk,
+    });
+    expect(result.structuredContent.error.recommendedAction.length).toBeGreaterThan(0);
+  };
+
+  it('R: nenalezená shoda a neplatné argumenty', async () => {
+    await expectToolError('inzerty_matches_get', { matchKey: 'neexistuje__x' }, 'not_found', 'not_found');
+    await expectToolError('inzerty_ads_price_history', {}, 'invalid_arguments', 'validation');
+  });
+
+  it('W: hromadná úprava bez updates', async () => {
+    await expectToolError(
+      'inzerty_matches_bulk_update', { matchKeys: ['a__b'] }, 'invalid_arguments', 'validation',
+    );
+  });
+
+  it('X: neplatný potvrzovací token aktualizace nic nespustí', async () => {
+    __resetRateLimitsForTests();
+    await expectToolError(
+      'inzerty_system_update', { confirm_token: 'neplatny' },
+      'confirmation_invalid', 'confirmation',
+    );
+  });
+
+  it('D: neplatný potvrzovací token mazání nic nesmaže', async () => {
+    await expectToolError(
+      'inzerty_logs_clear', { confirm_token: 'neplatny' },
+      'confirmation_invalid', 'confirmation',
+    );
+  });
+
+  it('klasifikace prostých chyb z hlubších vrstev', () => {
+    expect(classifyError(new Error('Rate limit nástroje x'))).toMatchObject({
+      code: 'rate_limited', category: 'rate_limit', retryable: true,
+    });
+    expect(classifyError(new Error('Job typu scrape už běží.'))).toMatchObject({
+      code: 'job_conflict', category: 'conflict',
+    });
+    expect(classifyError(new Error('něco neočekávaného'))).toMatchObject({
+      code: 'internal_error', category: 'internal',
+    });
+  });
+
+  it('čtecí seznamové nástroje mají limit/offset ve schématu', () => {
+    const paged = [
+      'inzerty_logs_list', 'inzerty_jobs_list', 'inzerty_backup_list',
+      'inzerty_ads_list', 'inzerty_ads_price_history', 'inzerty_ads_duplicates',
+      'inzerty_matches_list', 'inzerty_checkpoints_list', 'inzerty_match_meta_list',
+      'inzerty_deals_pipeline', 'inzerty_deals_overview', 'inzerty_followups_list',
+      'inzerty_followups_summary', 'inzerty_fraud_flags_list', 'inzerty_fraud_history',
+      'inzerty_watchlist_list', 'inzerty_priority_dashboard', 'inzerty_analytics_period',
+      'inzerty_negotiation_history', 'inzerty_negotiation_logs', 'inzerty_templates_list',
+      'inzerty_conversations_list', 'inzerty_conversations_get', 'inzerty_meeting_list',
+      'inzerty_calendar_list', 'inzerty_email_templates_list',
+    ];
+    for (const name of paged) {
+      expect(tool(name).schema, name).toHaveProperty('limit');
+      expect(tool(name).schema, name).toHaveProperty('offset');
+    }
+    // Kurzorové stránkování notifikací a top-N digest jsou vědomé výjimky.
+    expect(tool('inzerty_notifications_list').schema).toHaveProperty('after');
+    expect(tool('inzerty_digest_summary').schema).toHaveProperty('limit');
   });
 });

@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useConfig } from './useConfig';
-import { DEFAULT_CONFIG } from '../constants.tsx';
+import { DEFAULT_CONFIG } from '../constants.ts';
 import { Config } from '../types';
 
 const jsonResponse = (body: unknown, ok = true, status = 200) =>

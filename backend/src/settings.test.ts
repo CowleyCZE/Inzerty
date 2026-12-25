@@ -7,8 +7,6 @@ describe('sanitizeSettings', () => {
       brand: 'Apple',
       signature: 'S pozdravem, Cowley',
       envPrefs: {
-        usePostgres: true,
-        useProxy: false,
         ollamaUrl: 'http://localhost:11434',
         proxyPool: 'http://user:heslo@proxy.example:8080',
         postgresUrl: 'postgresql://postgres:heslo@localhost:5432/inzerty',
@@ -19,8 +17,6 @@ describe('sanitizeSettings', () => {
 
     expect(out.brand).toBe('Apple');
     expect(out.signature).toBe('S pozdravem, Cowley');
-    expect(out.envPrefs.usePostgres).toBe(true);
-    expect(out.envPrefs.useProxy).toBe(false);
     expect(out.envPrefs.ollamaUrl).toBe('http://localhost:11434');
     expect(out.envPrefs.proxyPool).toBeUndefined();
     expect(out.envPrefs.postgresUrl).toBeUndefined();

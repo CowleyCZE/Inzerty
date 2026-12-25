@@ -5,21 +5,10 @@
  */
 
 // Connection management
-export {
-  getSqliteDb,
-  getPgPool,
-  usingPostgres,
-  usingSqlite,
-  getDbClient,
-  closeDbConnections,
-} from './connection.js';
+export { getSqliteDb, closeDbConnections } from './connection.js';
 
 // Database initialization
-export {
-  initDb,
-  isPgVectorAvailable,
-  clearDatabase,
-} from './init.js';
+export { initDb, clearDatabase } from './init.js';
 
 // Transaction management
 export {
@@ -63,12 +52,7 @@ export type {
 } from './types.js';
 
 // Schema definitions
-export {
-  POSTGRES_SCHEMA,
-  SQLITE_SCHEMA,
-  POSTGRES_COLUMN_MIGRATIONS,
-  SQLITE_COLUMN_MIGRATIONS,
-} from './schema.js';
+export { SQLITE_SCHEMA, SQLITE_COLUMN_MIGRATIONS } from './schema.js';
 export type { SqliteColumnMigration } from './schema.js';
 
 // Query builders

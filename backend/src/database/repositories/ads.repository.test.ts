@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, beforeEach, afterAll } from 'vitest';
 import { initDb, clearDatabase } from '../init.js';
-import { saveAd, getAllAds, getAdsByType, getAdById, getAdByUrl, deleteAllAds, getAdsCount } from './ads.repository.js';
+import { saveAd, getAllAds, getAdsByType, getAdById, getAdByUrl, deleteAllAds, getAdsCount, updateAdEmbedding } from './ads.repository.js';
 import type { AdInput } from './ads.repository.js';
 import { closeDbConnections } from '../connection.js';
 
@@ -123,5 +123,12 @@ describe('Ads Repository', () => {
     expect(ad?.price_value).toBe(2000);
     expect(ad?.image_url).toBe('https://example.com/img.jpg');
     expect(await getAdsCount()).toBe(1);
+  });
+
+  it('updateAdEmbedding uloží i rozměr embeddingu', async () => {
+    await saveAd(mockAd);
+    await updateAdEmbedding(mockAd.id, JSON.stringify([0.1, 0.2, 0.3]));
+    const ad = await getAdById(mockAd.id) as any;
+    expect(ad?.embedding_dim).toBe(3);
   });
 });

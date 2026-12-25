@@ -27,6 +27,7 @@ interface FakeState {
   remote: string;
   changedFiles: string[];
   pullFails: boolean;
+  pullHead?: string;
   calls: string[];
 }
 
@@ -52,7 +53,7 @@ const makeRunner = (state: FakeState): CommandRunner => async (cmd, args) => {
       e.stderr = 'fatal: Not possible to fast-forward, aborting.';
       throw e;
     }
-    state.head = state.remote;
+    state.head = state.pullHead ?? state.remote;
     return { stdout: 'Updating', stderr: '' };
   }
   throw new Error(`neočekávaný git příkaz ${key}`);
@@ -162,13 +163,57 @@ describe('inzerty_system_update', () => {
     expect(dry.newCommitsCount).toBe(2);
     expect(dry.confirm_token).toBeTruthy();
     expect(state.calls.some((c) => c.startsWith('git pull'))).toBe(false);
-    const done = await tool.handler({ confirm_token: dry.confirm_token }, { scope: 'write' }) as any;
+    await expect(tool.handler({ confirm_token: dry.confirm_token }, { scope: 'write' }))
+      .rejects.toThrow(/Parametry se liší/);
+    const done = await tool.handler(
+      { confirm_token: dry.confirm_token, expectedCommit: dry.availableCommit }, { scope: 'write' },
+    ) as any;
     expect(done.updated).toBe(true);
     expect(done.afterCommit).toBe(AFTER);
-    await expect(tool.handler({ confirm_token: dry.confirm_token }, { scope: 'write' }))
-      .rejects.toThrow(/už byl použit/);
+    await expect(tool.handler(
+      { confirm_token: dry.confirm_token, expectedCommit: dry.availableCommit }, { scope: 'write' },
+    )).rejects.toThrow(/už byl použit/);
     await expect(tool.handler({ confirm_token: 'neplatny' }, { scope: 'write' }))
       .rejects.toThrow(/Neplatný/);
+  });
+
+  it('neplatný hash commitu: preview i provedení odmítnou před pullem', async () => {
+    const state = baseState({ remote: 'neplatny-hash' });
+    __setSystemUpdateDepsForTests(makeRunner(state));
+    await expect(previewSystemUpdate()).rejects.toThrow(/Neplatný hash commitu/);
+    expect(state.calls.some((c) => c.startsWith('git pull'))).toBe(false);
+
+    const state2 = baseState();
+    __setSystemUpdateDepsForTests(makeRunner(state2));
+    await expect(runSystemUpdate('xyz')).rejects.toThrow(/Neplatný hash commitu/);
+    expect(state2.calls).toEqual([]);
+  });
+
+  it('neshoda hashe před pullem: nic se nestahuje ani nerestartuje', async () => {
+    const state = baseState();
+    let restarts = 0;
+    __setSystemUpdateDepsForTests(makeRunner(state), async () => {
+      restarts += 1;
+      return { scheduled: true, detail: 'x' };
+    });
+    await expect(runSystemUpdate('c'.repeat(40))).rejects.toThrow(/Hash commitu se neshoduje/);
+    expect(state.calls.some((c) => c.startsWith('git pull'))).toBe(false);
+    expect(restarts).toBe(0);
+  });
+
+  it('neshoda hashe po pullu: bez npm installu a restartu', async () => {
+    const state = baseState({
+      pullHead: 'd'.repeat(40),
+      changedFiles: ['backend/package-lock.json'],
+    });
+    let restarts = 0;
+    __setSystemUpdateDepsForTests(makeRunner(state), async () => {
+      restarts += 1;
+      return { scheduled: true, detail: 'x' };
+    });
+    await expect(runSystemUpdate(AFTER)).rejects.toThrow(/po stažení se neshoduje/);
+    expect(state.calls.some((c) => c.startsWith('npm'))).toBe(false);
+    expect(restarts).toBe(0);
   });
 
   it('verze pro health: commit a větev z gitu', async () => {

@@ -13,7 +13,7 @@ import MeetingScheduler from './MeetingScheduler';
 import MeetingFeedbackForm from './MeetingFeedbackForm';
 import NegotiationInterface from './NegotiationInterface';
 import { ExportPanel } from './ExportPanel/ExportPanel';
-import { DEFAULT_CONFIG } from '../constants.tsx';
+import { DEFAULT_CONFIG } from '../constants.ts';
 import { Config } from '../types';
 
 vi.mock('./useWebSocket', () => ({

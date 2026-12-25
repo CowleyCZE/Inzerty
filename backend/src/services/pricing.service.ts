@@ -145,14 +145,8 @@ export const getMarketPrice = async (input: MarketPriceInput): Promise<MarketPri
     throw new Error(`Z modelu „${model}“ se nepodařilo odvodit modelový klíč; zadej konkrétnější model (např. „iPhone 13 Pro“).`);
   }
 
-  const rows = await queryAll<{ title: string; price_value: number }>(
-    `SELECT title, price_value FROM ads
-      WHERE ad_type = 'nabidka' AND price_value IS NOT NULL AND LOWER(brand) = LOWER(?)`,
-    [brand],
-    `SELECT title, price_value FROM ads
-      WHERE ad_type = 'nabidka' AND price_value IS NOT NULL AND LOWER(brand) = LOWER($1)`,
-    [brand],
-  );
+  const rows = await queryAll<{ title: string; price_value: number }>(`SELECT title, price_value FROM ads
+      WHERE ad_type = 'nabidka' AND price_value IS NOT NULL AND LOWER(brand) = LOWER(?)`, [brand]);
 
   const prices: number[] = [];
   for (const row of rows) {

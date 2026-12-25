@@ -1,46 +1,38 @@
 /**
- * Database Connection Management
- * 
- * Handles connections to SQLite and PostgreSQL databases
+ * Připojení k databázi — jen SQLite (PostgreSQL režim odstraněn
+ * v auditu 2026-12-25, bod 9).
  */
-
 import path from 'path';
 import { fileURLToPath } from 'url';
 import sqlite3 from 'sqlite3';
 import { open, Database } from 'sqlite';
-import { createRequire } from 'module';
 
-const require = createRequire(import.meta.url);
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-export type DbClient = 'sqlite' | 'postgres';
+let sqliteDb: Database | null = null;
+let legacyEnvWarned = false;
 
 /**
- * Výběr databázového klienta z env. PostgreSQL je experimentální režim
- * (bez živého ověření a integračních testů) — výchozí a podporovaná je
- * SQLite. Jen přesná hodnota `postgres` přepne na PostgreSQL, cokoli
- * jiného (včetně prázdné hodnoty) znamená SQLite.
+ * Zbytkové DB_CLIENT/DATABASE_URL v lokálním .env po odstranění
+ * PostgreSQL režimu se ignorují; jednou na to upozorni (bez hodnot).
  */
-export const resolveDbClient = (env: NodeJS.ProcessEnv = process.env): DbClient =>
-  env.DB_CLIENT === 'postgres' ? 'postgres' : 'sqlite';
-
-/** Connection string pro PostgreSQL; bez DATABASE_URL poctivě selže. */
-export const getPgConnectionString = (env: NodeJS.ProcessEnv = process.env): string => {
-  if (!env.DATABASE_URL) throw new Error('DB_CLIENT=postgres vyžaduje DATABASE_URL v backend/.env.');
-  return env.DATABASE_URL;
+export const warnOnLegacyDbEnv = (env: NodeJS.ProcessEnv = process.env): boolean => {
+  const legacy = env.DB_CLIENT === 'postgres' || Boolean(env.DATABASE_URL);
+  if (legacy && !legacyEnvWarned) {
+    legacyEnvWarned = true;
+    console.warn(
+      'DB_CLIENT/DATABASE_URL v backend/.env se ignorují: podporovaná je jen SQLite. ' +
+      'Položky můžeš z .env odstranit.',
+    );
+  }
+  return legacy;
 };
 
-const DB_CLIENT: DbClient = resolveDbClient();
-
-let sqliteDb: Database | null = null;
-let postgresPool: any = null;
-
-/**
- * Get SQLite database connection
- */
+/** Připojení k SQLite databázi (singleton). */
 export const getSqliteDb = async (): Promise<Database> => {
   if (sqliteDb) return sqliteDb;
+  warnOnLegacyDbEnv();
 
   const filename = getSqlitePath();
   const fs = await import('node:fs');
@@ -51,51 +43,11 @@ export const getSqliteDb = async (): Promise<Database> => {
   return sqliteDb;
 };
 
-/**
- * Get PostgreSQL connection pool
- */
-export const getPgPool = (): any => {
-  if (postgresPool) return postgresPool;
-
-  let Pool: any;
-  try {
-    ({ Pool } = require('pg'));
-  } catch (error) {
-    throw new Error('PostgreSQL mode requires the "pg" package to be installed.');
-  }
-
-  postgresPool = new Pool({
-    connectionString: getPgConnectionString(),
-  });
-  return postgresPool;
-};
-
-/**
- * Check if using PostgreSQL
- */
-export const usingPostgres = (): boolean => DB_CLIENT === 'postgres';
-
-/**
- * Check if using SQLite
- */
-export const usingSqlite = (): boolean => DB_CLIENT === 'sqlite';
-
-/**
- * Get current database client type
- */
-export const getDbClient = (): DbClient => DB_CLIENT;
-
-/**
- * Close all database connections
- */
+/** Zavře připojení k databázi. */
 export const closeDbConnections = async (): Promise<void> => {
   if (sqliteDb) {
     await sqliteDb.close();
     sqliteDb = null;
-  }
-  if (postgresPool) {
-    await postgresPool.end();
-    postgresPool = null;
   }
 };
 
@@ -103,9 +55,8 @@ export const closeDbConnections = async (): Promise<void> => {
 export const getSqlitePath = (): string =>
   process.env.SQLITE_PATH ? path.resolve(process.env.SQLITE_PATH) : path.join(__dirname, '..', '..', 'inzerty.db');
 
-/** Záloha SQLite souboru do backend/backups/ (jen SQLite režim). Vrací cestu, nebo null. */
+/** Záloha SQLite souboru do backend/backups/. Vrací cestu, nebo null. */
 export const backupSqliteDb = async (): Promise<string | null> => {
-  if (usingPostgres()) return null;
   const fs = await import('node:fs');
   const src = getSqlitePath();
   if (!fs.existsSync(src)) return null;

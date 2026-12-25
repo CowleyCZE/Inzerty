@@ -1,5 +1,5 @@
 import React from 'react';
-import { BRANDS, AD_TYPE_OPTIONS, ITEM_COUNT_OPTIONS } from '../constants.tsx';
+import { BRANDS, AD_TYPE_OPTIONS, ITEM_COUNT_OPTIONS } from '../constants.ts';
 import { Config } from '../types';
 
 interface ConfigurationPanelProps {

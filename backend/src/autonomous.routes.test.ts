@@ -6,25 +6,12 @@ import { closeDbConnections } from './database/connection.js';
 import { runQuery } from './utils/index.js';
 
 const seedFollowup = async (matchKey: string, scheduledAt: string) => {
-  await runQuery(
-    `INSERT INTO match_meta (match_key, status, note, priority, last_action_at, resolved, follow_up_at, follow_up_state, checklist_json)
+  await runQuery(`INSERT INTO match_meta (match_key, status, note, priority, last_action_at, resolved, follow_up_at, follow_up_state, checklist_json)
      VALUES (?, 'open', '', 'medium', ?, 0, ?, 'waiting', '[]')
-     ON CONFLICT(match_key) DO NOTHING`,
-    [matchKey, scheduledAt, scheduledAt],
-    `INSERT INTO match_meta (match_key, status, note, priority, last_action_at, resolved, follow_up_at, follow_up_state, checklist_json)
-     VALUES ($1, 'open', '', 'medium', $2, FALSE, $3, 'waiting', '[]')
-     ON CONFLICT(match_key) DO NOTHING`,
-    [matchKey, scheduledAt, scheduledAt],
-  );
+     ON CONFLICT(match_key) DO NOTHING`, [matchKey, scheduledAt, scheduledAt]);
   await initDealState(matchKey);
-  await runQuery(
-    `INSERT INTO followup_schedule (match_key, scheduled_at, sent_at, status, template_type, channel, is_ai_generated)
-     VALUES (?, ?, NULL, 'pending', 'gentle_reminder', 'email', 1)`,
-    [matchKey, scheduledAt],
-    `INSERT INTO followup_schedule (match_key, scheduled_at, sent_at, status, template_type, channel, is_ai_generated)
-     VALUES ($1, $2, NULL, 'pending', 'gentle_reminder', 'email', 1)`,
-    [matchKey, scheduledAt],
-  );
+  await runQuery(`INSERT INTO followup_schedule (match_key, scheduled_at, sent_at, status, template_type, channel, is_ai_generated)
+     VALUES (?, ?, NULL, 'pending', 'gentle_reminder', 'email', 1)`, [matchKey, scheduledAt]);
 };
 
 describe('Autonomous Routes', () => {

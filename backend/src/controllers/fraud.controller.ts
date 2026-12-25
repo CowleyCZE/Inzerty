@@ -252,8 +252,7 @@ const analyzeMatch = async (matchKey: string, match: any, context: FraudContext 
 };
 
 const loadAnalysisRow = async (matchKey: string): Promise<any> => {
-  return queryOne<any>(
-    `SELECT
+  return queryOne<any>(`SELECT
        mm.match_key,
        a1.url as offer_url,
        a1.title as offer_title,
@@ -271,29 +270,7 @@ const loadAnalysisRow = async (matchKey: string): Promise<any> => {
      LEFT JOIN matches m ON EXISTS (SELECT 1 FROM ads x1 JOIN ads x2 ON x2.id = m.demand_id WHERE x1.id = m.offer_id AND ((COALESCE(x1.url,x1.id) || '__' || COALESCE(x2.url,x2.id)) = mm.match_key OR (m.offer_id || '__' || m.demand_id) = mm.match_key))
      LEFT JOIN ads a1 ON a1.id = m.offer_id
      LEFT JOIN ads a2 ON a2.id = m.demand_id
-     WHERE mm.match_key = ?`,
-    [matchKey],
-    `SELECT
-       mm.match_key,
-       a1.url as offer_url,
-       a1.title as offer_title,
-       a1.description as offer_description,
-       a1.location as offer_location,
-       a1.price as offer_price,
-       a1.price_value as offer_price_value,
-       a2.url as demand_url,
-       a2.title as demand_title,
-       a2.location as demand_location,
-       a2.price as demand_price,
-       a2.price_value as demand_price_value,
-       (CAST(COALESCE(a2.price_value, 0) AS REAL) - CAST(COALESCE(a1.price_value, 0) AS REAL)) as arbitrage_score
-     FROM match_meta mm
-     LEFT JOIN matches m ON EXISTS (SELECT 1 FROM ads x1 JOIN ads x2 ON x2.id = m.demand_id WHERE x1.id = m.offer_id AND ((COALESCE(x1.url,x1.id) || '__' || COALESCE(x2.url,x2.id)) = mm.match_key OR (m.offer_id || '__' || m.demand_id) = mm.match_key))
-     LEFT JOIN ads a1 ON a1.id = m.offer_id
-     LEFT JOIN ads a2 ON a2.id = m.demand_id
-     WHERE mm.match_key = $1`,
-    [matchKey],
-  );
+     WHERE mm.match_key = ?`, [matchKey]);
 };
 
 export const getFraudReport = async (): Promise<any> => {
@@ -325,21 +302,11 @@ export const getFraudReport = async (): Promise<any> => {
 };
 
 export const getSellerReputation = async (sellerIdentifier: string): Promise<any> => {
-  const row = await queryOne<any>(
-    `SELECT * FROM seller_reputation WHERE seller_identifier = ?`,
-    [sellerIdentifier],
-    `SELECT * FROM seller_reputation WHERE seller_identifier = $1`,
-    [sellerIdentifier],
-  );
+  const row = await queryOne<any>(`SELECT * FROM seller_reputation WHERE seller_identifier = ?`, [sellerIdentifier]);
 
   if (row) return row;
 
-  const fraudCount = await queryOne<{ count: number }>(
-    `SELECT COUNT(*) as count FROM seller_watchlist WHERE seller_identifier = ?`,
-    [sellerIdentifier],
-    `SELECT COUNT(*) as count FROM seller_watchlist WHERE seller_identifier = $1`,
-    [sellerIdentifier],
-  );
+  const fraudCount = await queryOne<{ count: number }>(`SELECT COUNT(*) as count FROM seller_watchlist WHERE seller_identifier = ?`, [sellerIdentifier]);
   return {
     seller_identifier: sellerIdentifier,
     total_transactions: 0,
