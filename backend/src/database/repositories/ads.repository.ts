@@ -206,22 +206,24 @@ export const PRICE_HISTORY_MAX_LIMIT = 200;
 export const getAdPriceHistoryRows = async (
   adId: string,
   limit = 50,
+  offset = 0,
 ): Promise<{ rows: AdPriceHistoryRow[]; total: number }> => {
   const safeLimit = Math.min(Math.max(Math.floor(limit) || 50, 1), PRICE_HISTORY_MAX_LIMIT);
+  const safeOffset = Math.max(Math.floor(offset) || 0, 0);
   if (usingPostgres()) {
     const pool = getPgPool();
     const totalRes = await pool.query('SELECT COUNT(*) AS c FROM ad_price_history WHERE ad_id = $1', [adId]);
     const res = await pool.query(
-      'SELECT * FROM ad_price_history WHERE ad_id = $1 ORDER BY recorded_at DESC, id DESC LIMIT $2',
-      [adId, safeLimit],
+      'SELECT * FROM ad_price_history WHERE ad_id = $1 ORDER BY recorded_at DESC, id DESC LIMIT $2 OFFSET $3',
+      [adId, safeLimit, safeOffset],
     );
     return { rows: res.rows as AdPriceHistoryRow[], total: parseInt(totalRes.rows[0]?.c || '0', 10) };
   }
   const db = await getSqliteDb();
   const totalRow = await db.get<{ c: number }>('SELECT COUNT(*) AS c FROM ad_price_history WHERE ad_id = ?', [adId]);
   const rows = await db.all<AdPriceHistoryRow[]>(
-    'SELECT * FROM ad_price_history WHERE ad_id = ? ORDER BY recorded_at DESC, id DESC LIMIT ?',
-    [adId, safeLimit],
+    'SELECT * FROM ad_price_history WHERE ad_id = ? ORDER BY recorded_at DESC, id DESC LIMIT ? OFFSET ?',
+    [adId, safeLimit, safeOffset],
   );
   return { rows, total: totalRow?.c || 0 };
 };

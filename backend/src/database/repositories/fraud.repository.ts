@@ -253,19 +253,19 @@ export const saveFraudAnalysis = async (
 /**
  * Get fraud analysis history
  */
-export const getFraudAnalysisHistory = async (matchKey?: string, limit = 50): Promise<FraudAnalysisHistoryRow[]> => {
+export const getFraudAnalysisHistory = async (matchKey?: string, limit = 50, offset = 0): Promise<FraudAnalysisHistoryRow[]> => {
   if (usingPostgres()) {
     const pool = getPgPool();
     if (matchKey) {
       const res = await pool.query(
-        `SELECT * FROM fraud_analysis_history WHERE match_key = $1 ORDER BY analyzed_at DESC LIMIT $2`,
-        [matchKey, limit],
+        `SELECT * FROM fraud_analysis_history WHERE match_key = $1 ORDER BY analyzed_at DESC LIMIT $2 OFFSET $3`,
+        [matchKey, limit, offset],
       );
       return res.rows as FraudAnalysisHistoryRow[];
     }
     const res = await pool.query(
-      `SELECT * FROM fraud_analysis_history ORDER BY analyzed_at DESC LIMIT $1`,
-      [limit],
+      `SELECT * FROM fraud_analysis_history ORDER BY analyzed_at DESC LIMIT $1 OFFSET $2`,
+      [limit, offset],
     );
     return res.rows as FraudAnalysisHistoryRow[];
   }
@@ -273,13 +273,13 @@ export const getFraudAnalysisHistory = async (matchKey?: string, limit = 50): Pr
   const db = await getSqliteDb();
   if (matchKey) {
     return db.all<FraudAnalysisHistoryRow[]>(
-      `SELECT * FROM fraud_analysis_history WHERE match_key = ? ORDER BY analyzed_at DESC LIMIT ?`,
-      [matchKey, limit],
+      `SELECT * FROM fraud_analysis_history WHERE match_key = ? ORDER BY analyzed_at DESC LIMIT ? OFFSET ?`,
+      [matchKey, limit, offset],
     );
   }
   return db.all<FraudAnalysisHistoryRow[]>(
-    `SELECT * FROM fraud_analysis_history ORDER BY analyzed_at DESC LIMIT ?`,
-    [limit],
+    `SELECT * FROM fraud_analysis_history ORDER BY analyzed_at DESC LIMIT ? OFFSET ?`,
+    [limit, offset],
   );
 };
 

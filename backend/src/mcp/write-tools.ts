@@ -51,6 +51,7 @@ import { ollamaManager } from '../utils/ollama-manager.js';
 import { wsService } from '../websocket.js';
 import { DEAL_STATES, MATCH_STATUSES, PRIORITIES } from '../utils/validation.js';
 import type { ToolDef } from './read-tools.js';
+import { McpToolError, confirmationError, notFoundError, validationError } from './errors.js';
 
 const idem = {
   idempotency_key: z.string().min(8).max(128).optional()
@@ -84,7 +85,7 @@ const rateLimit = (tool: string, maxPerHour: number): void => {
   const now = Date.now();
   const hits = (rateBuckets.get(tool) ?? []).filter((t) => now - t < 3_600_000);
   if (hits.length >= maxPerHour) {
-    throw new Error(`Rate limit nástroje ${tool}: max ${maxPerHour} volání za hodinu. Zkus to později.`);
+    throw new McpToolError('rate_limited', 'rate_limit', `Rate limit nástroje ${tool}: max ${maxPerHour} volání za hodinu. Zkus to později.`, 'Počkej a zkus to později; neopakuj volání okamžitě.', true);
   }
   hits.push(now);
   rateBuckets.set(tool, hits);
@@ -125,11 +126,11 @@ const twoPhase = async (
     'SELECT * FROM mcp_confirmations WHERE token_hash = ?', [hashToken(String(args.confirm_token))],
     'SELECT * FROM mcp_confirmations WHERE token_hash = $1', [hashToken(String(args.confirm_token))],
   );
-  if (!row || row.tool !== tool) throw new Error('Neplatný potvrzovací token pro tento nástroj.');
-  if (row.used) throw new Error('Potvrzovací token už byl použit.');
-  if (new Date(row.expires_at).getTime() < Date.now()) throw new Error('Potvrzovací token vypršel, zopakuj dry_run.');
+  if (!row || row.tool !== tool) throw confirmationError('confirmation_invalid', 'Neplatný potvrzovací token pro tento nástroj.');
+  if (row.used) throw confirmationError('confirmation_reused', 'Potvrzovací token už byl použit.');
+  if (new Date(row.expires_at).getTime() < Date.now()) throw confirmationError('confirmation_expired', 'Potvrzovací token vypršel, zopakuj dry_run.');
   if (JSON.stringify(JSON.parse(row.args_json ?? '{}')) !== JSON.stringify(rest)) {
-    throw new Error('Parametry se liší od dry_run, zopakuj dry_run se stejnými parametry.');
+    throw confirmationError('confirmation_args_mismatch', 'Parametry se liší od dry_run, zopakuj dry_run se stejnými parametry.');
   }
   await runQuery(
     'UPDATE mcp_confirmations SET used = 1 WHERE token_hash = ?', [row.token_hash],
@@ -158,7 +159,7 @@ const startJobTool = async (
     const jobId = await startJob(type, params, runner);
     return { jobId, status: 'queued', hint: 'Stav sleduj přes inzerty_jobs_get.' };
   } catch (error) {
-    if (error instanceof JobConflictError) throw new Error(error.message);
+    if (error instanceof JobConflictError) throw new McpToolError('job_conflict', 'conflict', error.message, 'Počkej na dokončení běžícího jobu (inzerty_jobs_list) a pak to zkus znovu.');
     throw error;
   }
 };
@@ -260,7 +261,7 @@ export const writeTools: ToolDef[] = [
     schema: { jobId: z.string().min(1), ...idem },
     handler: withIdempotency('inzerty_jobs_cancel', async (a) => {
       const ok = await cancelJob(a.jobId);
-      if (!ok) throw new Error('Job nelze zrušit (neexistuje nebo už skončil).');
+      if (!ok) throw notFoundError('Job nelze zrušit (neexistuje nebo už skončil).');
       return { success: true, jobId: a.jobId };
     }),
   },
@@ -285,7 +286,7 @@ export const writeTools: ToolDef[] = [
     },
     handler: withIdempotency('inzerty_matches_bulk_update', async (a) => {
       const { matchKeys, idempotency_key: _i, ...updates } = a;
-      if (!Object.keys(updates).length) throw new Error('Zadej aspoň jedno z resolved/status/priority.');
+      if (!Object.keys(updates).length) throw validationError('Zadej aspoň jedno z resolved/status/priority.');
       return { success: true, updated: await bulkUpdateMatches(matchKeys, updates) };
     }),
   },
@@ -334,7 +335,7 @@ export const writeTools: ToolDef[] = [
     },
     handler: withIdempotency(`inzerty_followups_${action}`, async (a) => {
       const result = await followupAction(a.matchKey, action, a.hours ?? 24);
-      if (!result) throw new Error('Follow-up pro tuto shodu neexistuje.');
+      if (!result) throw notFoundError('Follow-up pro tuto shodu neexistuje.');
       return { success: true, followup: result };
     }),
   })),
@@ -350,7 +351,7 @@ export const writeTools: ToolDef[] = [
     },
     handler: withIdempotency('inzerty_fraud_analyze', async (a) => {
       const analysis = await analyzeFraudForMatch(a.matchKey, a.match);
-      if (!analysis) throw new Error('Shoda nenalezena.');
+      if (!analysis) throw notFoundError('Shoda nenalezena.');
       return { analysis };
     }),
   },
@@ -422,7 +423,7 @@ export const writeTools: ToolDef[] = [
     handler: withIdempotency('inzerty_priority_calculate', async (a) => {
       const contexts = await fetchMatchContexts();
       const match = contexts.find((item) => item.matchKey === a.matchKey);
-      if (!match) throw new Error('Shoda nenalezena.');
+      if (!match) throw notFoundError('Shoda nenalezena.');
       const score = await getPriorityScore(match);
       await persistPriority(score);
       return { score };
@@ -602,7 +603,7 @@ export const writeTools: ToolDef[] = [
     },
     handler: async (a) => {
       if (!a.match?.offer?.title || !a.match?.demand?.title) {
-        throw new Error('match s offer.title a demand.title je povinný.');
+        throw validationError('match s offer.title a demand.title je povinný.');
       }
       const result = await generateAIMessage({
         match: a.match, side: a.side, channel: a.channel ?? 'bazos',
@@ -661,7 +662,7 @@ export const writeTools: ToolDef[] = [
       ...idem,
     },
     handler: withIdempotency('inzerty_meeting_schedule', async (a) => {
-      if (Number.isNaN(Date.parse(a.startAt))) throw new Error('startAt musí být platné datum.');
+      if (Number.isNaN(Date.parse(a.startAt))) throw validationError('startAt musí být platné datum.');
       const endAt = new Date(new Date(a.startAt).getTime() + 60 * 60 * 1000).toISOString();
       await initDealState(a.matchKey);
       const event = {
@@ -682,7 +683,7 @@ export const writeTools: ToolDef[] = [
     schema: { matchKey, ...idem },
     handler: withIdempotency('inzerty_meeting_remind', async (a) => {
       const event = await getCalendarEvent(a.matchKey);
-      if (!event) throw new Error('Schůzka pro tuto shodu neexistuje.');
+      if (!event) throw notFoundError('Schůzka pro tuto shodu neexistuje.');
       await updateCalendarEventStatus(a.matchKey, 'confirmed');
       wsService.broadcast({
         type: 'meeting_reminder', title: 'Připomínka schůzky',
@@ -747,7 +748,7 @@ export const writeTools: ToolDef[] = [
       ...idem,
     },
     handler: withIdempotency('inzerty_calendar_create', async (a) => {
-      if (Number.isNaN(Date.parse(a.startAt))) throw new Error('startAt musí být platné datum.');
+      if (Number.isNaN(Date.parse(a.startAt))) throw validationError('startAt musí být platné datum.');
       const payload = {
         matchKey: a.matchKey, eventType: (a.eventType || 'meeting') as any,
         title: a.title || 'Schůzka', description: a.description || '',
@@ -809,7 +810,7 @@ export const writeTools: ToolDef[] = [
     handler: withIdempotency('inzerty_alerts_config_set', async (a) => {
       const { idempotency_key: _i, ...body } = a;
       const result = await applyAlertsConfig(body);
-      if ('error' in result) throw new Error(result.error);
+      if ('error' in result) throw new McpToolError('external_service_failed', 'external', String(result.error), 'Ověř dostupnost externí služby a její konfiguraci, pak to zkus znovu.', true);
       return { success: true, config: result.config };
     }),
   },
@@ -821,7 +822,7 @@ export const writeTools: ToolDef[] = [
       rateLimit('inzerty_alerts_test', 10);
       const results = await sendTestAlert();
       const sent = results.filter((r) => r.ok).length;
-      if (sent === 0) throw new Error(`Testovací alert se nepodařilo odeslat na žádný kanál: ${JSON.stringify(results)}`);
+      if (sent === 0) throw new McpToolError('external_service_failed', 'external', 'Testovací alert se nepodařilo odeslat na žádný kanál.', 'Ověř konfiguraci alert kanálů (inzerty_alerts_config_get) a dostupnost služeb.', true);
       return { success: true, sent, channels: results };
     }),
   },
@@ -852,7 +853,7 @@ export const writeTools: ToolDef[] = [
     handler: withIdempotency('inzerty_email_settings_set', async (a) => {
       const { idempotency_key: _i, ...body } = a;
       const result = await applyEmailSettings(body);
-      if ('error' in result) throw new Error(result.error);
+      if ('error' in result) throw new McpToolError('external_service_failed', 'external', String(result.error), 'Ověř dostupnost externí služby a její konfiguraci, pak to zkus znovu.', true);
       return { success: true, settings: result.settings };
     }),
   },
@@ -878,7 +879,7 @@ export const writeTools: ToolDef[] = [
     handler: withIdempotency('inzerty_email_send', async (a) => {
       rateLimit('inzerty_email_send', 10);
       const result = await sendEmailNow(a.recipientEmail, a.subject, a.body);
-      if (!result.ok) throw new Error(result.error || 'Odeslání e-mailu selhalo.');
+      if (!result.ok) throw new McpToolError('external_service_failed', 'external', result.error || 'Odeslání e-mailu selhalo.', 'Ověř SMTP nastavení a dostupnost poštovního serveru.', true);
       return { success: true, sent: true };
     }),
   },
@@ -893,7 +894,7 @@ export const writeTools: ToolDef[] = [
     handler: withIdempotency('inzerty_export_sheets_config_set', async (a) => {
       const { idempotency_key: _i, ...body } = a;
       const result = await applySheetsConfig(body);
-      if ('error' in result) throw new Error(result.error);
+      if ('error' in result) throw new McpToolError('external_service_failed', 'external', String(result.error), 'Ověř dostupnost externí služby a její konfiguraci, pak to zkus znovu.', true);
       return { success: true, config: result.config };
     }),
   },
@@ -930,7 +931,7 @@ export const writeTools: ToolDef[] = [
     schema: { ...idem },
     handler: withIdempotency('inzerty_backup_create', async () => {
       const dest = await backupSqliteDb();
-      if (!dest) throw new Error('Zálohu nelze vytvořit (Postgres nebo chybějící soubor DB).');
+      if (!dest) throw new McpToolError('not_configured', 'configuration', 'Zálohu nelze vytvořit (chybějící soubor DB).', 'Ověř, že SQLite databáze existuje a backend má právo zápisu do backend/backups.');
       return { success: true, backup: dest.split('/').pop() };
     }),
   },
@@ -1000,7 +1001,7 @@ export const writeTools: ToolDef[] = [
     handler: async (a) => twoPhase('inzerty_calendar_delete', a,
       async () => {
         const event = await getCalendarEvent(a.matchKey);
-        if (!event) throw new Error('Událost nenalezena.');
+        if (!event) throw notFoundError('Událost nenalezena.');
         return `Smaže událost „${event.title}“ (${event.start_at}) pro ${a.matchKey}.`;
       },
       async () => {

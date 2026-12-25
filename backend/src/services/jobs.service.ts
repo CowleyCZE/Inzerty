@@ -80,10 +80,10 @@ const shapeJob = (row: any) => ({
   createdAt: row.created_at, startedAt: row.started_at, finishedAt: row.finished_at,
 });
 
-export const listJobs = async (limit = 50): Promise<any[]> => {
+export const listJobs = async (limit = 50, offset = 0): Promise<any[]> => {
   const rows = await queryAll<any>(
-    `SELECT * FROM jobs ORDER BY created_at DESC LIMIT ${ph(1)}`, [limit],
-    `SELECT * FROM jobs ORDER BY created_at DESC LIMIT $1`, [limit],
+    `SELECT * FROM jobs ORDER BY created_at DESC LIMIT ${ph(1)} OFFSET ${ph(2)}`, [limit, offset],
+    `SELECT * FROM jobs ORDER BY created_at DESC LIMIT $1 OFFSET $2`, [limit, offset],
   );
   return rows.map(shapeJob);
 };

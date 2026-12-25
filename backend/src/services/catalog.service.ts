@@ -70,6 +70,9 @@ export interface AdPriceHistoryResult {
   }>;
   total: number;
   limit: number;
+  offset: number;
+  hasMore: boolean;
+  nextOffset: number | null;
 }
 
 /**
@@ -78,12 +81,13 @@ export interface AdPriceHistoryResult {
  * nejnovějšího, limit se stropem v repository.
  */
 export const getAdPriceHistory = async (options: {
-  id?: string | undefined; url?: string | undefined; limit?: number | undefined;
+  id?: string | undefined; url?: string | undefined; limit?: number | undefined; offset?: number | undefined;
 }): Promise<AdPriceHistoryResult | null> => {
   const ad = await getAd(String(options.id || options.url || ''));
   if (!ad) return null;
   const limit = Math.min(Math.max(Math.floor(options.limit ?? 50) || 50, 1), 200);
-  const { rows, total } = await getAdPriceHistoryRows(ad.id, limit);
+  const offset = Math.max(Math.floor(options.offset ?? 0) || 0, 0);
+  const { rows, total } = await getAdPriceHistoryRows(ad.id, limit, offset);
   return {
     ad: {
       id: ad.id, title: ad.title, url: ad.url, price: ad.price,
@@ -97,6 +101,9 @@ export const getAdPriceHistory = async (options: {
     })),
     total,
     limit,
+    offset,
+    hasMore: offset + limit < total,
+    nextOffset: offset + limit < total ? offset + limit : null,
   };
 };
 

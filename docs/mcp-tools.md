@@ -14,6 +14,58 @@ nástrojů. Stav k 2026-12-25 (main i notebook `7f9ce39`); funkce noční dávky
 2026-12-24 (tržní cena, kalkulačka zisku, digest, historie cen, duplicity)
 nemají GUI zapojení, jedou přes REST/MCP.
 
+## Chyby
+
+Chyba nástroje vrací `isError: true`, původní českou zprávu v
+`content[0].text` (zpětná kompatibilita) a navíc strukturovaný tvar
+v `structuredContent.error`:
+
+```json
+{
+  "error": {
+    "code": "not_found",
+    "category": "not_found",
+    "message": "Shoda nenalezena.",
+    "recommendedAction": "Ověř identifikátor, případně nejdřív načti seznam příslušných položek.",
+    "retryable": false,
+    "tool": "inzerty_matches_get",
+    "risk": "R"
+  }
+}
+```
+
+Závazné jsou `code` a `category`, text zprávy se může měnit. Kategorie:
+`validation` (`invalid_arguments`), `not_found`, `conflict`
+(`job_conflict`, `system_update_mismatch`), `confirmation`
+(`confirmation_invalid`/`_expired`/`_reused`/`_args_mismatch`),
+`rate_limit` (`rate_limited`, `retryable: true`), `external`
+(`external_service_failed`), `configuration` (`not_configured`) a
+`internal` (`internal_error`). `recommendedAction` říká další krok,
+`retryable` zda má smysl opakovat po chvíli. Hodnoty vypadající jako
+tajemství se ze zprávy odstraňují.
+
+Výjimka: validační chyby schémat a volání nástroje mimo scope vrací
+MCP SDK jako JSON-RPC chybu `InvalidParams` („Input validation error“ /
+„Tool … not found“) ještě před handlerem — ty strukturovaný tvar nemají.
+
+## Stránkování
+
+Seznamové čtecí nástroje (R) přijímají `limit` (výchozí 50, strop 200)
+a `offset` (výchozí 0) a vrací `total`, `limit`, `offset`, `hasMore` a
+`nextOffset` (`null`, když další stránka není). Platí pro seznamy
+inzerátů, shod, jobů, záloh, checkpointů, metadat, obchodů, follow-upů
+(včetně košů souhrnu), fraud flagů a historie, watchlistu, prioritního
+dashboardu, analytiky za období, historie a logů vyjednávání, šablon,
+konverzací, schůzek, kalendáře, e-mailových šablon a logů. Historie cen
+inzerátu stránkuje stejně (`total/limit/offset/hasMore/nextOffset`).
+
+Vědomé výjimky: `inzerty_notifications_list` stránkuje kurzorem
+(`after` + `limit`, vrací `cursor` a `hasMore`), `inzerty_digest_summary`
+je top-N souhrn (jen `limit`, strop 50) a pevně ohraničené souhrny
+(`inzerty_market_trends`, `inzerty_fraud_report`,
+`inzerty_meeting_suggest`) stránkování nemají. Ostatní R nástroje
+vrací jeden záznam, agregát nebo výpočet.
+
 | Nástroj | Riziko | Popis |
 |---|---|---|
 | `inzerty_ads_duplicates` | R | Skupiny pravděpodobně duplicitních inzerátů: stejný normalizovaný titulek (bez diakritiky/interpunkce) a stejná cena v Kč, ale různé URL. Volitelně jen nabídky/poptávky (adType), stránkované; každá skupina má počet, počet různých URL a ukázku inzerátů. |

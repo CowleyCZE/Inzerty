@@ -36,6 +36,7 @@ import { normalizeDealBoardRow, normalizeDealState, getDealsBoard } from '../con
 import { sanitizeSettings } from '../controllers/settings.controller.js';
 import { getVersionInfo } from '../services/system-update.service.js';
 import { calculateProfit, getMarketPrice } from '../services/pricing.service.js';
+import { notFoundError, validationError } from './errors.js';
 
 export type RiskClass = 'R' | 'W' | 'X' | 'D';
 export interface ToolContext { scope: 'read' | 'write' | 'admin'; }
@@ -54,10 +55,18 @@ const page = {
 };
 const lim = (a: any, def = 50) => Math.min(Math.max(Number(a?.limit ?? def) || def, 1), 200);
 const off = (a: any) => Math.max(Number(a?.offset ?? 0) || 0, 0);
-const slicePage = <T>(rows: T[], a: any) => ({ items: rows.slice(off(a), off(a) + lim(a)), total: rows.length, limit: lim(a), offset: off(a) });
+export const pageMeta = (total: number, limit: number, offset: number) => ({
+  total, limit, offset,
+  hasMore: offset + limit < total,
+  nextOffset: offset + limit < total ? offset + limit : null,
+});
+const slicePage = <T>(rows: T[], a: any) => ({
+  items: rows.slice(off(a), off(a) + lim(a)),
+  ...pageMeta(rows.length, lim(a), off(a)),
+});
 const trunc = (v: unknown, max = 2000): unknown =>
   typeof v === 'string' && v.length > max ? `${v.slice(0, max)}…[zkráceno]` : v;
-const notFound = (what: string) => { throw new Error(`${what} nenalezeno.`); };
+const notFound = (what: string): never => { throw notFoundError(`${what} nenalezeno.`); };
 
 const shapeMeta = (row: any) => ({
   matchKey: row.match_key, status: row.status, note: trunc(row.note ?? '', 1000), priority: row.priority,
@@ -115,15 +124,25 @@ export const readTools: ToolDef[] = [
     description: 'Události aplikace od kurzoru (náhrada WebSocket push): nové shody, fraud alerty, připomínky. Vrací i nový cursor pro další volání.' + UNTRUSTED,
     schema: { after: z.number().int().min(0).optional().describe('Kurzor: id poslední viděné události (výchozí 0).'), limit: page.limit },
     handler: async (a) => {
-      const events = await listEvents(Number(a.after ?? 0), lim(a, 100));
-      return { events, cursor: events.length ? events[events.length - 1].id : Number(a.after ?? 0) };
+      const limit = lim(a, 100);
+      const fetched = await listEvents(Number(a.after ?? 0), limit + 1);
+      const events = fetched.slice(0, limit);
+      return {
+        events,
+        cursor: events.length ? events[events.length - 1].id : Number(a.after ?? 0),
+        limit, hasMore: fetched.length > limit,
+      };
     },
   },
   {
     name: 'inzerty_jobs_list', risk: 'R',
     description: 'Seznam asynchronních jobů (scrape/compare/automation/recalculate) od nejnovějšího, se stavem a progressem.',
-    schema: { limit: page.limit },
-    handler: async (a) => ({ jobs: (await listJobs(lim(a))).map(shapeJob) }),
+    schema: { ...page },
+    handler: async (a) => {
+      const totalRow = await queryOne<any>('SELECT COUNT(*) AS c FROM jobs', [], 'SELECT COUNT(*) AS c FROM jobs', []);
+      const total = Number(totalRow?.c ?? 0);
+      return { jobs: (await listJobs(lim(a), off(a))).map(shapeJob), ...pageMeta(total, lim(a), off(a)) };
+    },
   },
   {
     name: 'inzerty_jobs_get', risk: 'R',
@@ -133,17 +152,17 @@ export const readTools: ToolDef[] = [
   },
   {
     name: 'inzerty_backup_list', risk: 'R',
-    description: 'Seznam záloh SQLite databáze v backend/backups (název, velikost, čas).',
-    schema: {},
-    handler: async () => {
+    description: 'Seznam záloh SQLite databáze v backend/backups (název, velikost, čas), stránkovaný.',
+    schema: { ...page },
+    handler: async (a) => {
       const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'backups');
       const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.db')) : [];
-      return {
-        backups: files.map((f) => {
-          const st = fs.statSync(path.join(dir, f));
-          return { file: f, sizeBytes: st.size, modifiedAt: st.mtime.toISOString() };
-        }).sort((x, y) => y.modifiedAt.localeCompare(x.modifiedAt)),
-      };
+      const all = files.map((f) => {
+        const st = fs.statSync(path.join(dir, f));
+        return { file: f, sizeBytes: st.size, modifiedAt: st.mtime.toISOString() };
+      }).sort((x, y) => y.modifiedAt.localeCompare(x.modifiedAt));
+      const p = slicePage(all, a);
+      return { backups: p.items, total: p.total, limit: p.limit, offset: p.offset, hasMore: p.hasMore, nextOffset: p.nextOffset };
     },
   },
   {
@@ -157,7 +176,7 @@ export const readTools: ToolDef[] = [
     },
     handler: async (a) => {
       const r = await listAds({ ...a, limit: lim(a), offset: off(a) });
-      return { ads: r.ads.map(shapeAd), total: r.total, limit: lim(a), offset: off(a) };
+      return { ads: r.ads.map(shapeAd), ...pageMeta(r.total, lim(a), off(a)) };
     },
   },
   {
@@ -172,12 +191,12 @@ export const readTools: ToolDef[] = [
     schema: {
       id: z.string().min(1).optional().describe('Id inzerátu v DB.'),
       url: z.string().min(1).optional().describe('URL inzerátu (alternativa k id).'),
-      limit: page.limit,
+      ...page,
     },
     handler: async (a) => {
-      if (!a.id && !a.url) throw new Error('Zadejte id nebo url inzerátu.');
-      if (a.id && a.url) throw new Error('Zadejte buď id, nebo url, ne obojí.');
-      const result = await getAdPriceHistory({ id: a.id, url: a.url, limit: lim(a) });
+      if (!a.id && !a.url) throw validationError('Zadejte id nebo url inzerátu.');
+      if (a.id && a.url) throw validationError('Zadejte buď id, nebo url, ne obojí.');
+      const result = await getAdPriceHistory({ id: a.id, url: a.url, limit: lim(a), offset: off(a) });
       return result ? { ...result, ad: { ...result.ad, title: trunc(result.ad.title ?? '', 300) } } : notFound('Inzerát');
     },
   },
@@ -192,7 +211,7 @@ export const readTools: ToolDef[] = [
           ...g, title: trunc(g.title, 300),
           ads: g.ads.map((ad) => ({ ...ad, title: trunc(ad.title, 300) })),
         })),
-        total: r.total, limit: r.limit, offset: r.offset,
+        ...pageMeta(r.total, r.limit, r.offset),
       };
     },
   },
@@ -206,7 +225,7 @@ export const readTools: ToolDef[] = [
     },
     handler: async (a) => {
       const r = await listMatches({ ...a, limit: lim(a), offset: off(a) });
-      return { matches: r.matches, total: r.total, limit: lim(a), offset: off(a) };
+      return { matches: r.matches, ...pageMeta(r.total, lim(a), off(a)) };
     },
   },
   {
@@ -260,7 +279,7 @@ export const readTools: ToolDef[] = [
           contacted_count: item.contactedCount,
           avg_hours_since_contact: item.avgDaysInState ? item.avgDaysInState * 24 : 0,
         })),
-        deals: p.items, totalDeals: p.total, limit: p.limit, offset: p.offset,
+        deals: p.items, totalDeals: p.total, limit: p.limit, offset: p.offset, hasMore: p.hasMore, nextOffset: p.nextOffset,
       };
     },
   },
@@ -273,7 +292,7 @@ export const readTools: ToolDef[] = [
       const allStates = await getAllDealStates() as any[];
       const p = slicePage(allStates.map(normalizeDealState), a);
       return {
-        pipeline, allStates: p.items, totalStates: p.total,
+        pipeline, allStates: p.items, totalStates: p.total, limit: p.limit, offset: p.offset, hasMore: p.hasMore, nextOffset: p.nextOffset,
         stalledDeals: allStates.filter((r) => r.state === 'stalled').slice(0, 10).map(normalizeDealState),
       };
     },
@@ -307,8 +326,8 @@ export const readTools: ToolDef[] = [
   },
   {
     name: 'inzerty_followups_summary', risk: 'R',
-    description: 'Souhrn follow-upů: prošlé / dnes / zítra / tento týden (počty + položky do limitu).',
-    schema: { limit: page.limit },
+    description: 'Souhrn follow-upů: prošlé / dnes / zítra / tento týden (počty + položky stránkované limit/offset v každém koši).',
+    schema: { ...page },
     handler: async (a) => {
       const now = new Date();
       const [windowRows, overdueRows] = await Promise.all([
@@ -317,8 +336,9 @@ export const readTools: ToolDef[] = [
       const sameDay = (d: Date, ref: Date) => d.toDateString() === ref.toDateString();
       const tomorrow = new Date(now); tomorrow.setDate(now.getDate() + 1);
       const weekEnd = new Date(now); weekEnd.setDate(now.getDate() + 7);
-      const bucket = (rows: any[]) => ({ count: rows.length, items: rows.slice(0, lim(a)) });
+      const bucket = (rows: any[]) => ({ count: rows.length, items: rows.slice(off(a), off(a) + lim(a)) });
       return {
+        limit: lim(a), offset: off(a),
         overdue: bucket(overdueRows),
         today: bucket(windowRows.filter((r) => sameDay(new Date(r.follow_up_at), now))),
         tomorrow: bucket(windowRows.filter((r) => sameDay(new Date(r.follow_up_at), tomorrow))),
@@ -345,10 +365,18 @@ export const readTools: ToolDef[] = [
   {
     name: 'inzerty_fraud_history', risk: 'R',
     description: 'Historie fraud analýz, volitelně pro jeden matchKey.' + UNTRUSTED,
-    schema: { matchKey: z.string().optional(), limit: page.limit },
+    schema: { matchKey: z.string().optional(), ...page },
     handler: async (a) => {
-      const rows = await getFraudAnalysisHistory(a.matchKey, lim(a)) as any[];
-      return { history: rows.map((r) => ({ ...r, flags: parseJson(r.flags, []) })) };
+      const rows = await getFraudAnalysisHistory(a.matchKey, lim(a), off(a)) as any[];
+      const totalRow = a.matchKey
+        ? await queryOne<any>('SELECT COUNT(*) AS c FROM fraud_analysis_history WHERE match_key = ?', [a.matchKey],
+            'SELECT COUNT(*) AS c FROM fraud_analysis_history WHERE match_key = $1', [a.matchKey])
+        : await queryOne<any>('SELECT COUNT(*) AS c FROM fraud_analysis_history', [],
+            'SELECT COUNT(*) AS c FROM fraud_analysis_history', []);
+      return {
+        history: rows.map((r) => ({ ...r, flags: parseJson(r.flags, []) })),
+        ...pageMeta(Number(totalRow?.c ?? 0), lim(a), off(a)),
+      };
     },
   },
   {
@@ -376,7 +404,7 @@ export const readTools: ToolDef[] = [
     handler: async (a) => {
       const { matches, stats } = await buildPriorityDashboard();
       const p = slicePage(matches, a);
-      return { matches: p.items, totalMatches: p.total, stats };
+      return { matches: p.items, totalMatches: p.total, limit: p.limit, offset: p.offset, hasMore: p.hasMore, nextOffset: p.nextOffset, stats };
     },
   },
   {
@@ -476,7 +504,7 @@ export const readTools: ToolDef[] = [
     handler: async (a) => {
       const deals = await getAnalyticsByPeriod(a.days ?? 30) as any[];
       const p = slicePage(deals, a);
-      return { days: a.days ?? 30, deals: p.items, total: p.total };
+      return { days: a.days ?? 30, deals: p.items, total: p.total, limit: p.limit, offset: p.offset, hasMore: p.hasMore, nextOffset: p.nextOffset };
     },
   },
   {
@@ -504,13 +532,18 @@ export const readTools: ToolDef[] = [
   {
     name: 'inzerty_negotiation_logs', risk: 'R',
     description: 'Poslední záznamy vyjednávání napříč obchody.' + UNTRUSTED,
-    schema: { limit: page.limit },
+    schema: { ...page },
     handler: async (a) => {
       const rows = await queryAll<any>(
-        'SELECT * FROM negotiation_history ORDER BY created_at DESC LIMIT ?', [lim(a, 200)],
-        'SELECT * FROM negotiation_history ORDER BY created_at DESC LIMIT $1', [lim(a, 200)],
+        'SELECT * FROM negotiation_history ORDER BY created_at DESC LIMIT ? OFFSET ?', [lim(a, 200), off(a)],
+        'SELECT * FROM negotiation_history ORDER BY created_at DESC LIMIT $1 OFFSET $2', [lim(a, 200), off(a)],
       );
-      return { logs: rows.map((r) => ({ ...r, action: r.status })) };
+      const totalRow = await queryOne<any>('SELECT COUNT(*) AS c FROM negotiation_history', [],
+        'SELECT COUNT(*) AS c FROM negotiation_history', []);
+      return {
+        logs: rows.map((r) => ({ ...r, action: r.status })),
+        ...pageMeta(Number(totalRow?.c ?? 0), lim(a, 200), off(a)),
+      };
     },
   },
   {
@@ -519,10 +552,10 @@ export const readTools: ToolDef[] = [
     schema: { ...page },
     handler: async (a) => {
       const rows = await getAllMessageTemplates() as any[];
-      const templates: Record<string, string> = {};
-      for (const row of rows) templates[`${row.channel}_${row.side}`] = row.body;
       const p = slicePage(rows, a);
-      return { templates, rows: p.items, total: p.total };
+      const templates: Record<string, string> = {};
+      for (const row of p.items) templates[`${row.channel}_${row.side}`] = row.body;
+      return { templates, rows: p.items, total: p.total, limit: p.limit, offset: p.offset, hasMore: p.hasMore, nextOffset: p.nextOffset };
     },
   },
   {
@@ -537,13 +570,18 @@ export const readTools: ToolDef[] = [
   {
     name: 'inzerty_conversations_list', risk: 'R',
     description: 'Poslední zprávy konverzací napříč obchody (bez kontextových snapshotů).' + UNTRUSTED,
-    schema: { limit: page.limit },
+    schema: { ...page },
     handler: async (a) => {
       const rows = await queryAll<any>(
-        'SELECT * FROM conversations ORDER BY sent_at DESC LIMIT ?', [lim(a, 100)],
-        'SELECT * FROM conversations ORDER BY sent_at DESC LIMIT $1', [lim(a, 100)],
+        'SELECT * FROM conversations ORDER BY sent_at DESC LIMIT ? OFFSET ?', [lim(a, 100), off(a)],
+        'SELECT * FROM conversations ORDER BY sent_at DESC LIMIT $1 OFFSET $2', [lim(a, 100), off(a)],
       );
-      return { history: rows.map(({ context_snapshot, ...r }: any) => ({ ...r, message: trunc(r.message ?? '', 1000) })) };
+      const totalRow = await queryOne<any>('SELECT COUNT(*) AS c FROM conversations', [],
+        'SELECT COUNT(*) AS c FROM conversations', []);
+      return {
+        history: rows.map(({ context_snapshot, ...r }: any) => ({ ...r, message: trunc(r.message ?? '', 1000) })),
+        ...pageMeta(Number(totalRow?.c ?? 0), lim(a, 100), off(a)),
+      };
     },
   },
   {
