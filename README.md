@@ -392,7 +392,7 @@ záloha). Write scope vidí 113 nástrojů (R+W+X). Zápisy podporují
 `docs/mcp-tools.md`.
 
 Propojení s Muse je živé od 2026-12-21: MCP jen přes Tailscale Serve na
-cestě `/mcp` (host `cowley-thinkbook-15-g2-itl.tail2e2abc.ts.net`), REST API
+cestě `/mcp` (host `<tvoje-adresa-tailscale>`), REST API
 (`127.0.0.1:3001`) a GUI (`http://localhost:5173`) zůstávají lokální na
 notebooku. Vzdálená aktualizace backendu `inzerty_system_update` běží
 dvoufázově (dry-run → souhlas Cowleyho → confirm token) a jen na výslovný

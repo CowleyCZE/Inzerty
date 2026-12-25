@@ -8,7 +8,7 @@ REST API i GUI zůstávají lokální, nic se nevystavuje do internetu
 ## Aktuální stav (2026-12-25)
 
 Propojení je živé od 2026-12-21: Serve jen na `/mcp`, host
-`cowley-thinkbook-15-g2-itl.tail2e2abc.ts.net`, write scope R+W+X = 113
+`<tvoje-adresa-tailscale>`, write scope R+W+X = 113
 nástrojů (katalog 117), main i notebook na commitu `7f9ce39`. Přes tento
 kanál běží i automatizace (ranní digest ~7:30, follow-up sweep ~8:00;
 limity v `docs/manualni-kroky.md`). Návod níže je záložní/reinstalační
@@ -74,7 +74,7 @@ done
 ```
 
 Do `.env` dále patří plné MagicDNS jméno notebooku do allowlistu hostů
-(krok 3), např. `MCP_ALLOWED_HOSTS=cowley-thinkbook-15-g2-itl.tail1234.ts.net`
+(krok 3), např. `MCP_ALLOWED_HOSTS=<tvoje-adresa-tailscale>`
 (správný tvar zjistí `tailscale status`). Bez toho `/mcp` odmítne
 požadavky přes Serve jako cizí Host (403).
 
