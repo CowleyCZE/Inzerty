@@ -508,7 +508,7 @@ Máte problém? Otevřete [Issue](https://github.com/CowleyCZE/Inzerty/issues) n
   prodávající; osobní předání se nenabízí ani nezmiňuje, preferuje se zaslání
   na dobírku; žádné formulace prozrazující, že telefon ještě nemá (např.
   „záruční doklad ještě ověřím").
-- Známá omezení: zrušení jobu je kooperativní (mezi kroky, ne uprostřed HTTP požadavku scraperu); embedding-only Ollama model (`all-minilm:22m`) neumí generovat text — AI zprávy pak vrací označený `source: "fallback"`. PostgreSQL režim je experimentální (bez integračních testů a živého ověření), proxy rotace není implementovaná a scheduler není v aplikaci (ranní běhy zajišťuje Muse, viz Automatizace výše). Historické plány v `dokumentace/`, `todo.md` a `opravy-todo.md` neodpovídají aktuálnímu kódu — aktuální je README a `docs/`.
+- Známá omezení: zrušení jobu je kooperativní (mezi kroky, ne uprostřed HTTP požadavku scraperu); embedding-only Ollama model (`all-minilm:22m`) neumí generovat text — AI zprávy pak vrací označený `source: "fallback"`. PostgreSQL režim je experimentální (bez integračních testů a živého ověření), proxy rotace není implementovaná a scheduler není v aplikaci (ranní běhy zajišťuje Muse, viz Automatizace výše). Historické plány v `docs/archive/` (`dokumentace/`, `todo.md`, `opravy-todo.md`, `refaktorovani/`) neodpovídají aktuálnímu kódu — aktuální je README a `docs/`.
 
 ---
 
