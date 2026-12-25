@@ -316,9 +316,17 @@ export const scrapeUrl = async (
         }
 
         if (stopOnKnownAd && fullLink && checkpoint?.lastSeenUrl && fullLink === checkpoint.lastSeenUrl) {
-          pushRuntimeLog(`Dosažen uložený checkpoint URL pro ${brand}. Inkrementální scraping končí.`, 'system');
-          shouldStop = true;
-          break;
+          // Checkpoint URL není konec výpisu: Bazoš řadí TOP/relevanci, takže
+          // nový inzerát může být až za známým. Známý inzerát proto jen
+          // přeskočíme a počítáme do série starých (MAX_CONSECUTIVE_STALE);
+          // dřívější okamžité ukončení zahazovalo nové inzeráty za checkpointem.
+          consecutiveStale += 1;
+          if (consecutiveStale >= MAX_CONSECUTIVE_STALE) {
+            pushRuntimeLog(`Série ${MAX_CONSECUTIVE_STALE} starých/známých inzerátů (checkpoint). Ukončuji.`, 'system');
+            shouldStop = true;
+            break;
+          }
+          continue;
         }
 
         // Checkpoint datum má jen denní přesnost: inzerát z téhož dne jako
