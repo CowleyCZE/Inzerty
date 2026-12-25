@@ -41,3 +41,8 @@ backend/backups/
 !.env.example
 !backend/.env.example
 backend/scraped_data/
+
+# Lokální exporty a IDE stav (audit 2026-12-25, bod 2)
+.vs/
+backend/test.db
+matches_export.json
