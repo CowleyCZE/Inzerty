@@ -186,7 +186,7 @@ formulace prozrazující, že telefon ještě nemá. |
 | `inzerty_scrape_start` | X | Spustí scrapování inzerátů z Bazoše (a případně dalších platforem) jako job na pozadí. EXTERNÍ DOPAD: HTTP požadavky na Bazoš. Vrací jobId; stav přes inzerty_jobs_get. Stejný typ jobu nesmí běžet dvakrát. Výchozí limit 100 inzerátů na
 značku+typ; checkpoint nezahazuje nové inzeráty z téhož dne a checkpoint
 URL scrape neukončuje (známé inzeráty se přeskakují, konec po sérii 20). |
-| `inzerty_system_update` | X | Aktualizuje backend na notebooku: git pull --ff-only main, npm install v backendu jen při změně závislostí, restart služby inzerty-backend. Dvoufázově přes confirm_token, při lokálních změnách se odmítne. Jen na výslovný pokyn uživatele. |
+| `inzerty_system_update` | X | Aktualizuje backend na notebooku: git pull --ff-only main, npm install v backendu jen při změně závislostí, restart služby inzerty-backend. Dvoufázově přes confirm_token; confirm musí nést expectedCommit z dry_run a hash se ověří před stažením i po něm, při neshodě se nerestartuje. Při lokálních změnách se odmítne. Jen na výslovný pokyn uživatele. |
 | `inzerty_calendar_delete` | D | DESTRUKTIVNÍ: smaže kalendářní událost shody. Dvoufázově přes confirm_token. |
 | `inzerty_checkpoints_reset` | D | DESTRUKTIVNÍ: resetuje checkpointy scrapování (všechny, nebo jeden brand+adType) — příští scrape projde inzeráty znovu. Předem záloha. Dvoufázově přes confirm_token. |
 | `inzerty_database_clear` | D | DESTRUKTIVNÍ: vymaže celou databázi (inzeráty, shody, metadata, nastavení). Předem vytvoří zálohu SQLite. Dvoufázově: bez confirm_token jen dry_run s popisem dopadu. |

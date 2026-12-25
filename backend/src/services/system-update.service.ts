@@ -10,6 +10,8 @@
  * - Pull je jen fast-forward; divergovaná historie = chyba, ne merge.
  * - `npm install` v backendu jen když se změnil backend/package.json
  *   nebo backend/package-lock.json.
+ * - Hash schváleného commitu z dry_run se ověří před pullem i po něm;
+ *   při neshodě se neinstaluje ani nerestartuje (fail-closed).
  * - Restart jen systemd user služby `inzerty-backend`, naplánovaný přes
  *   systemd-run s prodlevou, aby MCP odpověď stihla odejít. Bez systemd
  *   se kód aktualizuje a vrátí se návod na ruční restart.
@@ -137,6 +139,14 @@ const assertCleanMain = async (): Promise<{ commit: string }> => {
   return { commit: await git(['rev-parse', 'HEAD']) };
 };
 
+/** Ověří tvar hashe commitu (SHA-1 40 hex, případně SHA-256 64 hex). */
+export const assertCommitHash = (hash: string, label: string): string => {
+  if (!/^[0-9a-f]{40}([0-9a-f]{24})?$/.test(hash)) {
+    throw new Error(`Neplatný hash commitu (${label}): očekávám 40 hex znaků z dry_run aktualizace.`);
+  }
+  return hash;
+};
+
 const changedBackendDeps = (files: string[]): boolean =>
   files.some((f) => f === 'backend/package.json' || f === 'backend/package-lock.json');
 
@@ -158,7 +168,8 @@ export const previewSystemUpdate = async (): Promise<UpdatePreview> => {
   } catch (err) {
     throw new Error(`Nepodařilo se stáhnout informace z GitHubu (git fetch): ${err instanceof Error ? err.message : String(err)}`);
   }
-  const availableCommit = await git(['rev-parse', `origin/${BRANCH}`]);
+  assertCommitHash(commit, 'aktuální commit');
+  const availableCommit = assertCommitHash(await git(['rev-parse', `origin/${BRANCH}`]), 'dostupný commit');
   const count = Number(await git(['rev-list', '--count', `HEAD..origin/${BRANCH}`])) || 0;
   const log = count > 0
     ? (await git(['log', '--oneline', '--max-count=20', `HEAD..origin/${BRANCH}`])).split('\n').filter(Boolean)
@@ -187,8 +198,28 @@ export interface UpdateResult {
 }
 
 /** Provedení aktualizace: ff-only pull, případně npm install, restart služby. */
-export const runSystemUpdate = async (): Promise<UpdateResult> => {
+export const runSystemUpdate = async (expectedCommit?: string): Promise<UpdateResult> => {
+  // Formát hashe ověř jako první krok, ještě před jakýmkoli gitem.
+  const expected = expectedCommit === undefined
+    ? undefined
+    : assertCommitHash(expectedCommit, 'schválený commit');
   const { commit: beforeCommit } = await assertCleanMain();
+  assertCommitHash(beforeCommit, 'aktuální commit');
+  try {
+    await git(['fetch', '--quiet', 'origin', BRANCH], 120_000);
+  } catch (err) {
+    throw new Error(`Nepodařilo se stáhnout informace z GitHubu (git fetch): ${err instanceof Error ? err.message : String(err)}`);
+  }
+  const remoteCommit = assertCommitHash(
+    await git(['rev-parse', `origin/${BRANCH}`]), 'dostupný commit',
+  );
+  if (expected && remoteCommit !== expected) {
+    throw new Error(
+      `Hash commitu se neshoduje: schválený ${expected.slice(0, 7)}, ` +
+      `ale origin/${BRANCH} je nyní ${remoteCommit.slice(0, 7)}. ` +
+      'Nic jsem nestahoval ani nerestartoval; zopakuj dry_run aktualizace.',
+    );
+  }
   try {
     await git(['pull', '--ff-only', 'origin', BRANCH], 180_000);
   } catch (err) {
@@ -198,7 +229,15 @@ export const runSystemUpdate = async (): Promise<UpdateResult> => {
       `Nic jsem nepřepisoval; vyřeš ručně na notebooku. Detail: ${detail.slice(0, 500)}`,
     );
   }
-  const afterCommit = await git(['rev-parse', 'HEAD']);
+  const afterCommit = assertCommitHash(await git(['rev-parse', 'HEAD']), 'commit po aktualizaci');
+  const expectedAfter = expected ?? remoteCommit;
+  if (afterCommit !== expectedAfter) {
+    throw new Error(
+      `Hash commitu po stažení se neshoduje: očekávaný ${expectedAfter.slice(0, 7)}, ` +
+      `stažený ${afterCommit.slice(0, 7)}. Kód je stažený, ale npm install ani restart ` +
+      'neproběhly; zkontroluj repo ručně na notebooku.',
+    );
+  }
   if (afterCommit === beforeCommit) {
     const result: UpdateResult = {
       beforeCommit, afterCommit, updated: false, npmInstallRan: false,

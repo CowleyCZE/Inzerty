@@ -939,16 +939,29 @@ export const writeTools: ToolDef[] = [
   // --- Vzdálená aktualizace backendu (X, dvoufázově jako D) ---
   {
     name: 'inzerty_system_update', risk: 'X',
-    description: 'Aktualizuje backend na notebooku: git pull --ff-only větve main, případně npm install v backendu (jen při změně závislostí) a restart služby inzerty-backend. EXTERNÍ DOPAD: stažení kódu z GitHubu a restart backendu (krátký výpadek). Dvoufázově: bez confirm_token jen dry_run (aktuální a dostupný commit, nové commity, jestli bude restart) a vrátí token; s tokenem provede. Při lokálních změnách v repu se odmítne, nic nepřepisuje. POZOR: volat jen na výslovný pokyn uživatele, dry_run výsledek mu nejdřív ukázat a confirm až po jeho souhlasu. Po restartu ověřit inzerty_health (verze/commit a uptime).',
-    schema: { ...confirmArg },
+    description: 'Aktualizuje backend na notebooku: git pull --ff-only větve main, případně npm install v backendu (jen při změně závislostí) a restart služby inzerty-backend. EXTERNÍ DOPAD: stažení kódu z GitHubu a restart backendu (krátký výpadek). Dvoufázově: bez confirm_token jen dry_run (aktuální a dostupný commit, nové commity, jestli bude restart) a vrátí token; confirm musí nést expectedCommit = availableCommit z dry_run, hash se ověří před stažením i po něm a při neshodě se nerestartuje. Při lokálních změnách v repu se odmítne, nic nepřepisuje. POZOR: volat jen na výslovný pokyn uživatele, dry_run výsledek mu nejdřív ukázat a confirm až po jeho souhlasu. Po restartu ověřit inzerty_health (verze/commit a uptime).',
+    schema: {
+      ...confirmArg,
+      expectedCommit: z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/).optional()
+        .describe('Hash schváleného commitu z dry_run (availableCommit). Při confirm povinný; bez něj nebo s jiným hashem se aktualizace odmítne.'),
+    },
     handler: async (a) => {
       rateLimit('inzerty_system_update', 12);
+      const instruction = 'Nic nebylo aktualizováno. Ukaž uživateli nové commity a po jeho souhlasu zavolej nástroj znovu s confirm_token a expectedCommit z tohoto dry_run. Token platí 5 minut a je jednorázový.';
+      if (!a?.confirm_token) {
+        const preview = await previewSystemUpdate();
+        return twoPhase('inzerty_system_update',
+          { expectedCommit: preview.availableCommit },
+          async () => ({ ...preview }),
+          async () => runSystemUpdate(preview.availableCommit),
+          instruction);
+      }
       const run = () => twoPhase('inzerty_system_update', a,
-        async () => ({ ...(await previewSystemUpdate()) }),
-        async () => runSystemUpdate(),
-        'Nic nebylo aktualizováno. Ukaž uživateli nové commity a po jeho souhlasu zavolej nástroj znovu s confirm_token. Token platí 5 minut a je jednorázový.');
+        async () => ({}),
+        async () => runSystemUpdate(a.expectedCommit),
+        instruction);
       // Idempotence jen pro provedení; dry_run token se nesmí cachovat.
-      return a?.confirm_token ? withIdempotency('inzerty_system_update', run)(a) : run();
+      return withIdempotency('inzerty_system_update', run)(a);
     },
   },
 

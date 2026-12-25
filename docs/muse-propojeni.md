@@ -168,7 +168,9 @@ Bezpečnostní omezení:
   odvozuje z umístění backendu a příkazy běží bez shellu.
 - Dvoufázově jako destruktivní nástroje: bez `confirm_token` jen dry-run
   (aktuální a dostupný commit, seznam nových commitů), provedení až
-  s jednorázovým tokenem platným 5 minut.
+  s jednorázovým tokenem platným 5 minut a s `expectedCommit` =
+  dostupný commit z dry-run. Hash se ověří před stažením i po něm;
+  při neshodě se neinstaluje ani nerestartuje.
 - Při lokálních změnách v repu se aktualizace odmítne, nic se nepřepisuje.
   Divergovaná historie (nejde fast-forward) skončí chybou, ne mergem.
 - Bez systemd se kód aktualizuje a nástroj vrátí návod na ruční restart.
