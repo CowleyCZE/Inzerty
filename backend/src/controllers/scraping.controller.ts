@@ -59,7 +59,7 @@ export const runScrapeMulti = async (body: any, onProgress?: (pct: number, msg: 
     const safeOptions = {
       stopOnKnownAd: fullRescan ? false : opts.stopOnKnownAd !== false,
       fullRescan,
-      maxAdsPerTypePerBrand: Math.max(1, Math.min(500, Number(opts.maxAdsPerTypePerBrand || 50))),
+      maxAdsPerTypePerBrand: Math.max(1, Math.min(500, Number(opts.maxAdsPerTypePerBrand || 100))),
     };
 
     for (const [index, platform] of platforms.entries()) {

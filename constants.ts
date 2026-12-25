@@ -35,7 +35,7 @@ export const DEFAULT_CONFIG = {
   ollamaModel: 'all-minilm:22m',
   scrapingOptions: {
     stopOnKnownAd: true,
-    maxAdsPerTypePerBrand: 50,
+    maxAdsPerTypePerBrand: 100,
   },
   selectors: {
     item: '.inzeraty.inzeratyflex',

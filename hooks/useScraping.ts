@@ -42,7 +42,7 @@ export const useScraping = ({ config, setProgress }: UseScrapingOptions) => {
       
       const result = await runJob('/jobs/scrape', {
         selectors: config.selectors,
-        scrapingOptions: { ...(config.scrapingOptions || { stopOnKnownAd: true, maxAdsPerTypePerBrand: 50 }), fullRescan },
+        scrapingOptions: { ...(config.scrapingOptions || { stopOnKnownAd: true, maxAdsPerTypePerBrand: 100 }), fullRescan },
         fullRescan,
         enabledPlatforms: useMultiPlatform ? enabledPlatforms : undefined,
       }, (job) => setProgress(`Scrapování: ${job.progress} % — ${job.message}`));

@@ -82,7 +82,7 @@ export const scrapeAllBrands = async (
   const fullRescan = options.fullRescan === true;
   const effectiveOptions = {
     stopOnKnownAd: fullRescan ? false : options.stopOnKnownAd !== false,
-    maxAdsPerTypePerBrand: Math.max(1, Math.min(500, Number(options.maxAdsPerTypePerBrand || 50))),
+    maxAdsPerTypePerBrand: Math.max(1, Math.min(500, Number(options.maxAdsPerTypePerBrand || 100))),
     fullRescan,
   };
 
@@ -243,7 +243,7 @@ export const scrapeUrl = async (
   let latestSeenDate: string | null = null;
   const fullRescan = options?.fullRescan === true;
   const stopOnKnownAd = fullRescan ? false : options?.stopOnKnownAd !== false;
-  const maxAdsPerTypePerBrand = Math.max(1, Math.min(500, Number(options?.maxAdsPerTypePerBrand || 50)));
+  const maxAdsPerTypePerBrand = Math.max(1, Math.min(500, Number(options?.maxAdsPerTypePerBrand || 100)));
 
   // Mock mode pro testování (v produkci se MOCK_SCRAPE ignoruje)
   if (process.env.MOCK_SCRAPE === '1' && process.env.NODE_ENV === 'production') {
@@ -321,9 +321,14 @@ export const scrapeUrl = async (
           break;
         }
 
+        // Checkpoint datum má jen denní přesnost: inzerát z téhož dne jako
+        // checkpoint může být nový (přidaný po předchozím běhu), takže se
+        // nesmí přeskočit. Zastaví nás až checkpoint URL výše, série starších
+        // inzerátů níže, nebo limit. Dřívější <= zahazovalo všechny nové
+        // inzeráty přidané tentýž den po prvním scrape.
         const isStale =
           (!fullRescan && adDate !== null && adDate < twoMonthsAgo) ||
-          (stopOnKnownAd && checkpointDate !== null && adDate !== null && adDate <= checkpointDate);
+          (stopOnKnownAd && checkpointDate !== null && adDate !== null && adDate < checkpointDate);
         if (isStale) {
           consecutiveStale += 1;
           if (consecutiveStale >= MAX_CONSECUTIVE_STALE) {

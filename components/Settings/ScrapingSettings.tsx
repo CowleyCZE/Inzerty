@@ -10,7 +10,7 @@ interface ScrapingSettingsProps {
 export const ScrapingSettings: React.FC<ScrapingSettingsProps> = ({ draft, setDraft }) => {
   const scrapingOptions = draft.scrapingOptions || {
     stopOnKnownAd: true,
-    maxAdsPerTypePerBrand: 50,
+    maxAdsPerTypePerBrand: 100,
   };
 
   return (
@@ -38,7 +38,7 @@ export const ScrapingSettings: React.FC<ScrapingSettingsProps> = ({ draft, setDr
               ...prev,
               scrapingOptions: {
                 stopOnKnownAd: e.target.checked,
-                maxAdsPerTypePerBrand: prev.scrapingOptions?.maxAdsPerTypePerBrand ?? 50,
+                maxAdsPerTypePerBrand: prev.scrapingOptions?.maxAdsPerTypePerBrand ?? 100,
               },
             }))}
             className="w-4 h-4 rounded text-sky-600 focus:ring-sky-500 bg-slate-800 border-slate-700"

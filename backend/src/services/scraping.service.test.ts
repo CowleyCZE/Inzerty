@@ -178,6 +178,38 @@ describe('Scraping Service', () => {
     }
   });
 
+  it('inkrementální režim nepreskakuje nový inzerát z téhož dne jako checkpoint', async () => {
+    process.env = { ...originalEnv };
+    delete process.env.MOCK_SCRAPE;
+    const today = new Date();
+    const dateStr = `- [${today.getDate()}.${today.getMonth() + 1}. ${today.getFullYear()}]`;
+    const html = `
+      <div class="inzeraty inzeratyflex">
+        <h2 class="nadpis"><a href="/inzerat/2/novy.php">Galaxy S26 Ultra 256GB</a></h2>
+        <div class="popis">Top stav.</div>
+        <div class="inzeratycena">19 000 Kč</div>
+        <div class="inzeratylok">Sokolov 357 35</div>
+        <div class="velikost10">${dateStr}</div>
+      </div>`;
+    const axios = (await import('axios')).default;
+    const getSpy = vi.spyOn(axios, 'get').mockResolvedValue({ data: html } as any);
+    // Checkpoint z ranního běhu téhož dne, jiný (starší) inzerát.
+    vi.mocked(database.getScrapeCheckpoint).mockResolvedValue({
+      lastSeenUrl: 'https://mobil.bazos.cz/inzerat/1/stary.php',
+      lastSeenDate: dateStr,
+    } as any);
+    try {
+      const result = await scrapeUrl(
+        'https://mobil.bazos.cz/samsung/', 'Samsung', 'nabidka', SELECTORS,
+        { stopOnKnownAd: true, maxAdsPerTypePerBrand: 100 },
+      );
+      expect(result.ads).toHaveLength(1);
+      expect(result.ads[0].title).toContain('S26 Ultra');
+    } finally {
+      getSpy.mockRestore();
+    }
+  });
+
   it('MOCK_SCRAPE se v produkci ignoruje', async () => {
     expect(isMockScrapeEnabled({ MOCK_SCRAPE: '1', NODE_ENV: 'production' } as NodeJS.ProcessEnv)).toBe(false);
     expect(isMockScrapeEnabled({ MOCK_SCRAPE: '1', NODE_ENV: 'development' } as NodeJS.ProcessEnv)).toBe(true);
