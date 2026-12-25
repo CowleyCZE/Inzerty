@@ -45,12 +45,7 @@ const isHttpUrl = (value: string): boolean => {
 };
 
 const loadConfig = async (): Promise<AlertsConfig> => {
-  const row = await queryOne<any>(
-    `SELECT * FROM alert_settings WHERE id = 1`,
-    [],
-    `SELECT * FROM alert_settings WHERE id = 1`,
-    [],
-  );
+  const row = await queryOne<any>(`SELECT * FROM alert_settings WHERE id = 1`, []);
   if (!row) return defaultConfig;
   return {
     telegramBotToken: row.telegram_bot_token || '',
@@ -65,8 +60,7 @@ const loadConfig = async (): Promise<AlertsConfig> => {
 };
 
 const saveConfig = async (config: AlertsConfig): Promise<void> => {
-  await runQuery(
-    `INSERT INTO alert_settings (id, telegram_bot_token, telegram_chat_id, email_webhook_url, discord_webhook_url, min_profit, min_score, enabled, auto_send_after_compare, updated_at)
+  await runQuery(`INSERT INTO alert_settings (id, telegram_bot_token, telegram_chat_id, email_webhook_url, discord_webhook_url, min_profit, min_score, enabled, auto_send_after_compare, updated_at)
      VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
      ON CONFLICT (id) DO UPDATE SET
        telegram_bot_token = excluded.telegram_bot_token,
@@ -77,8 +71,7 @@ const saveConfig = async (config: AlertsConfig): Promise<void> => {
        min_score = excluded.min_score,
        enabled = excluded.enabled,
        auto_send_after_compare = excluded.auto_send_after_compare,
-       updated_at = excluded.updated_at`,
-    [
+       updated_at = excluded.updated_at`, [
       config.telegramBotToken,
       config.telegramChatId,
       config.emailWebhookUrl,
@@ -87,30 +80,7 @@ const saveConfig = async (config: AlertsConfig): Promise<void> => {
       config.minScore,
       config.enabled ? 1 : 0,
       config.autoSendAfterCompare ? 1 : 0,
-    ],
-    `INSERT INTO alert_settings (id, telegram_bot_token, telegram_chat_id, email_webhook_url, discord_webhook_url, min_profit, min_score, enabled, auto_send_after_compare, updated_at)
-     VALUES (1, $1, $2, $3, $4, $5, $6, $7, $8, NOW())
-     ON CONFLICT (id) DO UPDATE SET
-       telegram_bot_token = EXCLUDED.telegram_bot_token,
-       telegram_chat_id = EXCLUDED.telegram_chat_id,
-       email_webhook_url = EXCLUDED.email_webhook_url,
-       discord_webhook_url = EXCLUDED.discord_webhook_url,
-       min_profit = EXCLUDED.min_profit,
-       min_score = EXCLUDED.min_score,
-       enabled = EXCLUDED.enabled,
-       auto_send_after_compare = EXCLUDED.auto_send_after_compare,
-       updated_at = NOW()`,
-    [
-      config.telegramBotToken,
-      config.telegramChatId,
-      config.emailWebhookUrl,
-      config.discordWebhookUrl,
-      config.minProfit,
-      config.minScore,
-      config.enabled,
-      config.autoSendAfterCompare,
-    ],
-  );
+    ]);
 };
 
 export const getConfig = async (_req: Request, res: Response): Promise<void> => {

@@ -9,8 +9,6 @@
  * - Location filters
  */
 
-import { usingPostgres } from '../connection.js';
-
 export interface MatchFilterOptions {
   minProfit?: number;
   maxProfit?: number;
@@ -35,8 +33,6 @@ export interface MatchFilterResult {
  * Build a query to filter matches
  */
 export const buildMatchFilterQuery = (options: MatchFilterOptions = {}): MatchFilterResult => {
-  const isPostgres = usingPostgres();
-  
   // Base query with joins
   let query = `
     SELECT
@@ -72,120 +68,69 @@ export const buildMatchFilterQuery = (options: MatchFilterOptions = {}): MatchFi
   `;
 
   const params: any[] = [];
-  let paramIndex = 1;
 
   // Profit filter
   if (options.minProfit !== undefined) {
-    if (isPostgres) {
-      query += ` AND (a2.price_value - a1.price_value) >= $${paramIndex++}`;
-    } else {
-      query += ` AND (a2.price_value - a1.price_value) >= ?`;
-    }
+    query += ` AND (a2.price_value - a1.price_value) >= ?`;
     params.push(options.minProfit);
   }
 
   if (options.maxProfit !== undefined) {
-    if (isPostgres) {
-      query += ` AND (a2.price_value - a1.price_value) <= $${paramIndex++}`;
-    } else {
-      query += ` AND (a2.price_value - a1.price_value) <= ?`;
-    }
+    query += ` AND (a2.price_value - a1.price_value) <= ?`;
     params.push(options.maxProfit);
   }
 
   // Similarity filter
   if (options.minSimilarity !== undefined) {
-    if (isPostgres) {
-      query += ` AND m.similarity_score >= $${paramIndex++}`;
-    } else {
-      query += ` AND m.similarity_score >= ?`;
-    }
+    query += ` AND m.similarity_score >= ?`;
     params.push(options.minSimilarity);
   }
 
   // Brand filter
   if (options.brands && options.brands.length > 0) {
-    if (isPostgres) {
-      query += ` AND a1.brand = ANY($${paramIndex}::text[])`;
-      params.push(options.brands);
-      paramIndex++;
-    } else {
-      const placeholders = options.brands.map(() => '?').join(',');
-      query += ` AND a1.brand IN (${placeholders})`;
-      params.push(...options.brands);
-    }
+    const placeholders = options.brands.map(() => '?').join(',');
+    query += ` AND a1.brand IN (${placeholders})`;
+    params.push(...options.brands);
   }
 
   // Resolved filter
   if (options.resolved !== undefined) {
-    if (isPostgres) {
-      query += ` AND mm.resolved = $${paramIndex++}`;
-    } else {
-      query += ` AND mm.resolved = ${options.resolved ? 1 : 0}`;
-    }
-    if (isPostgres) {
-      params.push(options.resolved);
-    }
+    query += ` AND mm.resolved = ?`;
+    params.push(options.resolved ? 1 : 0);
   }
 
   // Date range filter
   if (options.fromDate) {
-    if (isPostgres) {
-      query += ` AND m.created_at >= $${paramIndex++}`;
-      params.push(options.fromDate);
-    } else {
-      query += ` AND m.created_at >= ?`;
-      params.push(options.fromDate);
-    }
+    query += ` AND m.created_at >= ?`;
+    params.push(options.fromDate);
   }
 
   if (options.toDate) {
-    if (isPostgres) {
-      query += ` AND m.created_at <= $${paramIndex++}`;
-      params.push(options.toDate);
-    } else {
-      query += ` AND m.created_at <= ?`;
-      params.push(options.toDate);
-    }
+    query += ` AND m.created_at <= ?`;
+    params.push(options.toDate);
   }
 
   // Location filter
   if (options.locations && options.locations.length > 0) {
-    if (isPostgres) {
-      query += ` AND (a1.location = ANY($${paramIndex}::text[]) OR a2.location = ANY($${paramIndex}::text[]))`;
-      params.push(options.locations);
-      paramIndex++;
-    } else {
-      const placeholders = options.locations.map(() => '?').join(',');
-      query += ` AND (a1.location IN (${placeholders}) OR a2.location IN (${placeholders}))`;
-      params.push(...options.locations, ...options.locations);
-    }
+    const placeholders = options.locations.map(() => '?').join(',');
+    query += ` AND (a1.location IN (${placeholders}) OR a2.location IN (${placeholders}))`;
+    params.push(...options.locations, ...options.locations);
   }
 
   // Ordering
-  const orderColumn = getOrderColumn(options.orderBy || 'profit', isPostgres);
+  const orderColumn = getOrderColumn(options.orderBy || 'profit');
   const orderDirection = options.orderDirection || 'DESC';
   query += ` ORDER BY ${orderColumn} ${orderDirection}`;
 
   // Limit and offset
   if (options.limit !== undefined) {
-    if (isPostgres) {
-      query += ` LIMIT $${paramIndex++}`;
-      params.push(options.limit);
-    } else {
-      query += ` LIMIT ?`;
-      params.push(options.limit);
-    }
+    query += ` LIMIT ?`;
+    params.push(options.limit);
   }
 
   if (options.offset !== undefined) {
-    if (isPostgres) {
-      query += ` OFFSET $${paramIndex++}`;
-      params.push(options.offset);
-    } else {
-      query += ` OFFSET ?`;
-      params.push(options.offset);
-    }
+    query += ` OFFSET ?`;
+    params.push(options.offset);
   }
 
   return { query, params };
@@ -194,16 +139,16 @@ export const buildMatchFilterQuery = (options: MatchFilterOptions = {}): MatchFi
 /**
  * Get the ORDER BY column name based on the sort option
  */
-const getOrderColumn = (orderBy: string, isPostgres: boolean): string => {
+const getOrderColumn = (orderBy: string): string => {
   switch (orderBy) {
     case 'profit':
-      return isPostgres ? '(a2.price_value - a1.price_value)' : '(a2.price_value - a1.price_value)';
+      return '(a2.price_value - a1.price_value)';
     case 'similarity':
       return 'm.similarity_score';
     case 'date':
       return 'm.created_at';
     case 'opportunity_score':
-      return isPostgres ? '(a2.price_value - a1.price_value) * m.similarity_score / 100' : '(a2.price_value - a1.price_value) * m.similarity_score / 100';
+      return '(a2.price_value - a1.price_value) * m.similarity_score / 100';
     default:
       return 'm.created_at';
   }
@@ -213,24 +158,8 @@ const getOrderColumn = (orderBy: string, isPostgres: boolean): string => {
  * Build a query to get match statistics
  */
 export const buildMatchStatsQuery = (): MatchFilterResult => {
-  const isPostgres = usingPostgres();
 
-  const query = isPostgres ? `
-    SELECT
-      COUNT(*) as total_matches,
-      COUNT(DISTINCT m.offer_id) as unique_offers,
-      COUNT(DISTINCT m.demand_id) as unique_demands,
-      AVG(m.similarity_score) as avg_similarity,
-      AVG(a2.price_value - a1.price_value) as avg_profit,
-      MAX(a2.price_value - a1.price_value) as max_profit,
-      MIN(a2.price_value - a1.price_value) as min_profit,
-      COUNT(CASE WHEN mm.resolved = true THEN 1 END) as resolved_count,
-      COUNT(CASE WHEN mm.resolved = false THEN 1 END) as unresolved_count
-    FROM matches m
-    JOIN ads a1 ON a1.id = m.offer_id
-    JOIN ads a2 ON a2.id = m.demand_id
-    LEFT JOIN match_meta mm ON mm.match_key = (a1.url || '__' || a2.url)
-  ` : `
+  const query = `
     SELECT
       COUNT(*) as total_matches,
       COUNT(DISTINCT m.offer_id) as unique_offers,
@@ -254,23 +183,8 @@ export const buildMatchStatsQuery = (): MatchFilterResult => {
  * Build a query to get matches grouped by brand
  */
 export const buildMatchesByBrandQuery = (limit = 10): MatchFilterResult => {
-  const isPostgres = usingPostgres();
 
-  const query = isPostgres ? `
-    SELECT
-      a1.brand,
-      COUNT(*) as match_count,
-      AVG(a2.price_value - a1.price_value) as avg_profit,
-      AVG(m.similarity_score) as avg_similarity,
-      COUNT(CASE WHEN mm.resolved = true THEN 1 END) as resolved_count
-    FROM matches m
-    JOIN ads a1 ON a1.id = m.offer_id
-    JOIN ads a2 ON a2.id = m.demand_id
-    LEFT JOIN match_meta mm ON mm.match_key = (a1.url || '__' || a2.url)
-    GROUP BY a1.brand
-    ORDER BY match_count DESC
-    LIMIT $1
-  ` : `
+  const query = `
     SELECT
       a1.brand,
       COUNT(*) as match_count,

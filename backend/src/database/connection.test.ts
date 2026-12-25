@@ -1,61 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import path from 'node:path';
-import {
-  getDbClient,
-  getPgConnectionString,
-  getSqlitePath,
-  resolveDbClient,
-  usingPostgres,
-  usingSqlite,
-} from './connection.js';
+import { getSqlitePath, warnOnLegacyDbEnv } from './connection.js';
 
 /**
- * Konfigurace připojení bez živé databáze. PostgreSQL je experimentální
- * režim; výchozí a podporovaná je SQLite. Integrační test proti živé
- * PostgreSQL tu záměrně není (žádné testcontainers) — viz README.
+ * Konfigurace připojení bez živé databáze. Podporovaná je jen SQLite
+ * (PostgreSQL režim odstraněn v auditu 2026-12-25, bod 9).
  */
-describe('resolveDbClient (výběr dialektu podle env)', () => {
-  it('bez DB_CLIENT je výchozí SQLite', () => {
-    expect(resolveDbClient({})).toBe('sqlite');
-    expect(resolveDbClient({ DB_CLIENT: '' })).toBe('sqlite');
-    expect(resolveDbClient({ DB_CLIENT: 'sqlite' })).toBe('sqlite');
-  });
-
-  it('jen přesná hodnota postgres přepne na PostgreSQL', () => {
-    expect(resolveDbClient({ DB_CLIENT: 'postgres' })).toBe('postgres');
-    // překlepy / jiné hodnoty nesmí tiše přepnout na experimentální režim
-    expect(resolveDbClient({ DB_CLIENT: 'Postgres' })).toBe('sqlite');
-    expect(resolveDbClient({ DB_CLIENT: 'postgresql' })).toBe('sqlite');
-    expect(resolveDbClient({ DB_CLIENT: 'pg' })).toBe('sqlite');
-  });
-
-  it('DATABASE_URL samo o sobě klienta nemění', () => {
-    expect(resolveDbClient({ DATABASE_URL: 'postgres://u:p@localhost/db' })).toBe('sqlite');
-  });
-});
-
-describe('getPgConnectionString', () => {
-  it('vrátí DATABASE_URL, když je nastavené', () => {
-    expect(getPgConnectionString({ DATABASE_URL: 'postgres://u:p@localhost:5432/inzerty' }))
-      .toBe('postgres://u:p@localhost:5432/inzerty');
-  });
-
-  it('bez DATABASE_URL poctivě selže s návodem', () => {
-    expect(() => getPgConnectionString({})).toThrow(/DATABASE_URL/);
-    expect(() => getPgConnectionString({ DATABASE_URL: '' })).toThrow(/DATABASE_URL/);
-  });
-});
-
-describe('aktuální proces (testovací běh = SQLite)', () => {
-  it('usingPostgres/usingSqlite/getDbClient jsou konzistentní', () => {
-    // Testy běží bez DB_CLIENT=postgres; kdyby někdo pustil testy proti
-    // PostgreSQL, tenhle test to odhalí místo tichého přeskočení.
-    expect(getDbClient()).toBe(resolveDbClient());
-    expect(usingPostgres()).toBe(getDbClient() === 'postgres');
-    expect(usingSqlite()).toBe(getDbClient() === 'sqlite');
-    expect(usingPostgres()).not.toBe(usingSqlite());
-  });
-
+describe('SQLite připojení', () => {
   it('getSqlitePath respektuje SQLITE_PATH a jinak míří na backend/inzerty.db', () => {
     const prev = process.env.SQLITE_PATH;
     try {
@@ -66,6 +17,20 @@ describe('aktuální proces (testovací běh = SQLite)', () => {
     } finally {
       if (prev === undefined) delete process.env.SQLITE_PATH;
       else process.env.SQLITE_PATH = prev;
+    }
+  });
+
+  it('zbytkové DB_CLIENT/DATABASE_URL se poznají jako legacy (bez hodnot ve varování)', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      expect(warnOnLegacyDbEnv({})).toBe(false);
+      expect(warnOnLegacyDbEnv({ DB_CLIENT: 'sqlite' })).toBe(false);
+      expect(warnOnLegacyDbEnv({ DB_CLIENT: 'postgres' })).toBe(true);
+      expect(warnOnLegacyDbEnv({ DATABASE_URL: 'postgres://u:p@localhost/db' })).toBe(true);
+      const printed = warn.mock.calls.flat().join(' ');
+      expect(printed).not.toContain('postgres://');
+    } finally {
+      warn.mockRestore();
     }
   });
 });

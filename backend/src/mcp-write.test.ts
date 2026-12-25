@@ -234,12 +234,11 @@ describe('Fáze 3: MCP W/X/D nástroje', () => {
   });
 
   it('D nástroje dvoufázově: dry_run nemaže, confirm smaže, token jednorázový', async () => {
-    await runQuery(`INSERT INTO runtime_logs (level, message, created_at) VALUES ('info', 'test-log', ?)`, [now],
-      `INSERT INTO runtime_logs (level, message, created_at) VALUES ('info', 'test-log', $1)`, [now]);
+    await runQuery(`INSERT INTO runtime_logs (level, message, created_at) VALUES ('info', 'test-log', ?)`, [now]);
     const dry = await toolJson('inzerty_logs_clear', {}, ADMIN_KEY);
     expect(dry.dryRun).toBe(true);
     expect(dry.confirm_token).toBeTruthy();
-    const stillThere = await queryOne<any>(`SELECT COUNT(*) AS c FROM runtime_logs`, [], `SELECT COUNT(*) AS c FROM runtime_logs`, []);
+    const stillThere = await queryOne<any>(`SELECT COUNT(*) AS c FROM runtime_logs`, []);
     expect(Number(stillThere.c)).toBeGreaterThan(0);
     // špatné parametry s tokenem neprojdou (jiný nástroj)
     const wrongTool = await callTool('inzerty_checkpoints_reset', { confirm_token: dry.confirm_token }, ADMIN_KEY);

@@ -93,12 +93,9 @@ export const readTools: ToolDef[] = [
     description: 'Stav backendu: databáze, Ollama, verze Node, uptime, počty jobů podle stavu a verze kódu (git commit a větev běžícího backendu — po aktualizaci ověř, že commit odpovídá novému). Bez osobních dat.',
     schema: {},
     handler: async () => {
-      const db = !!(await queryOne<{ ok: number }>('SELECT 1 as ok', [], 'SELECT 1 as ok', []).catch(() => null));
+      const db = !!(await queryOne<{ ok: number }>('SELECT 1 as ok', []).catch(() => null));
       const ollama = await ollamaManager.checkStatus().catch(() => false);
-      const jobs = await queryAll<any>(
-        'SELECT status, COUNT(*) AS c FROM jobs GROUP BY status', [],
-        'SELECT status, COUNT(*) AS c FROM jobs GROUP BY status', [],
-      ).catch(() => []);
+      const jobs = await queryAll<any>('SELECT status, COUNT(*) AS c FROM jobs GROUP BY status', []).catch(() => []);
       return {
         backend: true, db, ollama, ollamaModel: ollamaManager.getModel(),
         node: process.version, uptimeSeconds: Math.round(process.uptime()),
@@ -139,7 +136,7 @@ export const readTools: ToolDef[] = [
     description: 'Seznam asynchronních jobů (scrape/compare/automation/recalculate) od nejnovějšího, se stavem a progressem.',
     schema: { ...page },
     handler: async (a) => {
-      const totalRow = await queryOne<any>('SELECT COUNT(*) AS c FROM jobs', [], 'SELECT COUNT(*) AS c FROM jobs', []);
+      const totalRow = await queryOne<any>('SELECT COUNT(*) AS c FROM jobs', []);
       const total = Number(totalRow?.c ?? 0);
       return { jobs: (await listJobs(lim(a), off(a))).map(shapeJob), ...pageMeta(total, lim(a), off(a)) };
     },
@@ -369,10 +366,8 @@ export const readTools: ToolDef[] = [
     handler: async (a) => {
       const rows = await getFraudAnalysisHistory(a.matchKey, lim(a), off(a)) as any[];
       const totalRow = a.matchKey
-        ? await queryOne<any>('SELECT COUNT(*) AS c FROM fraud_analysis_history WHERE match_key = ?', [a.matchKey],
-            'SELECT COUNT(*) AS c FROM fraud_analysis_history WHERE match_key = $1', [a.matchKey])
-        : await queryOne<any>('SELECT COUNT(*) AS c FROM fraud_analysis_history', [],
-            'SELECT COUNT(*) AS c FROM fraud_analysis_history', []);
+        ? await queryOne<any>('SELECT COUNT(*) AS c FROM fraud_analysis_history WHERE match_key = ?', [a.matchKey])
+        : await queryOne<any>('SELECT COUNT(*) AS c FROM fraud_analysis_history', []);
       return {
         history: rows.map((r) => ({ ...r, flags: parseJson(r.flags, []) })),
         ...pageMeta(Number(totalRow?.c ?? 0), lim(a), off(a)),
@@ -470,10 +465,7 @@ export const readTools: ToolDef[] = [
     description: 'Historická přesnost predikcí zisku z uzavřených obchodů (null při méně než 5 obchodech).',
     schema: {},
     handler: async () => {
-      const rows = await queryAll<any>(
-        'SELECT * FROM deal_analytics WHERE closed_at IS NOT NULL ORDER BY closed_at DESC', [],
-        'SELECT * FROM deal_analytics WHERE closed_at IS NOT NULL ORDER BY closed_at DESC', [],
-      );
+      const rows = await queryAll<any>('SELECT * FROM deal_analytics WHERE closed_at IS NOT NULL ORDER BY closed_at DESC', []);
       if (rows.length < 5) return { accuracy: null, closedDeals: rows.length };
       const completed = rows.filter((r) => r.initial_profit != null && r.final_profit != null);
       const accurate = completed.filter((r) => {
@@ -534,12 +526,8 @@ export const readTools: ToolDef[] = [
     description: 'Poslední záznamy vyjednávání napříč obchody.' + UNTRUSTED,
     schema: { ...page },
     handler: async (a) => {
-      const rows = await queryAll<any>(
-        'SELECT * FROM negotiation_history ORDER BY created_at DESC LIMIT ? OFFSET ?', [lim(a, 200), off(a)],
-        'SELECT * FROM negotiation_history ORDER BY created_at DESC LIMIT $1 OFFSET $2', [lim(a, 200), off(a)],
-      );
-      const totalRow = await queryOne<any>('SELECT COUNT(*) AS c FROM negotiation_history', [],
-        'SELECT COUNT(*) AS c FROM negotiation_history', []);
+      const rows = await queryAll<any>('SELECT * FROM negotiation_history ORDER BY created_at DESC LIMIT ? OFFSET ?', [lim(a, 200), off(a)]);
+      const totalRow = await queryOne<any>('SELECT COUNT(*) AS c FROM negotiation_history', []);
       return {
         logs: rows.map((r) => ({ ...r, action: r.status })),
         ...pageMeta(Number(totalRow?.c ?? 0), lim(a, 200), off(a)),
@@ -572,12 +560,8 @@ export const readTools: ToolDef[] = [
     description: 'Poslední zprávy konverzací napříč obchody (bez kontextových snapshotů).' + UNTRUSTED,
     schema: { ...page },
     handler: async (a) => {
-      const rows = await queryAll<any>(
-        'SELECT * FROM conversations ORDER BY sent_at DESC LIMIT ? OFFSET ?', [lim(a, 100), off(a)],
-        'SELECT * FROM conversations ORDER BY sent_at DESC LIMIT $1 OFFSET $2', [lim(a, 100), off(a)],
-      );
-      const totalRow = await queryOne<any>('SELECT COUNT(*) AS c FROM conversations', [],
-        'SELECT COUNT(*) AS c FROM conversations', []);
+      const rows = await queryAll<any>('SELECT * FROM conversations ORDER BY sent_at DESC LIMIT ? OFFSET ?', [lim(a, 100), off(a)]);
+      const totalRow = await queryOne<any>('SELECT COUNT(*) AS c FROM conversations', []);
       return {
         history: rows.map(({ context_snapshot, ...r }: any) => ({ ...r, message: trunc(r.message ?? '', 1000) })),
         ...pageMeta(Number(totalRow?.c ?? 0), lim(a, 100), off(a)),

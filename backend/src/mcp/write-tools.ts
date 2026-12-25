@@ -64,18 +64,10 @@ const withIdempotency = (tool: string, fn: (args: any) => Promise<unknown>) =>
   async (args: any): Promise<unknown> => {
     const key = args?.idempotency_key;
     if (!key) return fn(args);
-    const existing = await queryOne<any>(
-      'SELECT result_json FROM mcp_idempotency WHERE key = ?', [key],
-      'SELECT result_json FROM mcp_idempotency WHERE key = $1', [key],
-    ).catch(() => null);
+    const existing = await queryOne<any>('SELECT result_json FROM mcp_idempotency WHERE key = ?', [key]).catch(() => null);
     if (existing) return { ...(JSON.parse(existing.result_json) as object), idempotentReplay: true };
     const result = await fn(args);
-    await runQuery(
-      'INSERT INTO mcp_idempotency (key, tool, result_json, created_at) VALUES (?, ?, ?, ?)',
-      [key, tool, JSON.stringify(result ?? null).slice(0, 100_000), new Date().toISOString()],
-      'INSERT INTO mcp_idempotency (key, tool, result_json, created_at) VALUES ($1, $2, $3, $4) ON CONFLICT (key) DO NOTHING',
-      [key, tool, JSON.stringify(result ?? null).slice(0, 100_000), new Date().toISOString()],
-    ).catch(() => undefined);
+    await runQuery('INSERT INTO mcp_idempotency (key, tool, result_json, created_at) VALUES (?, ?, ?, ?)', [key, tool, JSON.stringify(result ?? null).slice(0, 100_000), new Date().toISOString()]).catch(() => undefined);
     return result;
   };
 
@@ -107,12 +99,7 @@ const twoPhase = async (
   if (!args?.confirm_token) {
     const token = randomBytes(24).toString('hex');
     const expiresAt = new Date(Date.now() + CONFIRM_TTL_MS).toISOString();
-    await runQuery(
-      'INSERT INTO mcp_confirmations (token_hash, tool, args_json, expires_at, used, created_at) VALUES (?, ?, ?, ?, 0, ?)',
-      [hashToken(token), tool, JSON.stringify(rest), expiresAt, new Date().toISOString()],
-      'INSERT INTO mcp_confirmations (token_hash, tool, args_json, expires_at, used, created_at) VALUES ($1, $2, $3, $4, 0, $5)',
-      [hashToken(token), tool, JSON.stringify(rest), expiresAt, new Date().toISOString()],
-    );
+    await runQuery('INSERT INTO mcp_confirmations (token_hash, tool, args_json, expires_at, used, created_at) VALUES (?, ?, ?, ?, 0, ?)', [hashToken(token), tool, JSON.stringify(rest), expiresAt, new Date().toISOString()]);
     const described = await describe();
     return {
       dryRun: true,
@@ -122,20 +109,14 @@ const twoPhase = async (
       instruction,
     };
   }
-  const row = await queryOne<any>(
-    'SELECT * FROM mcp_confirmations WHERE token_hash = ?', [hashToken(String(args.confirm_token))],
-    'SELECT * FROM mcp_confirmations WHERE token_hash = $1', [hashToken(String(args.confirm_token))],
-  );
+  const row = await queryOne<any>('SELECT * FROM mcp_confirmations WHERE token_hash = ?', [hashToken(String(args.confirm_token))]);
   if (!row || row.tool !== tool) throw confirmationError('confirmation_invalid', 'Neplatný potvrzovací token pro tento nástroj.');
   if (row.used) throw confirmationError('confirmation_reused', 'Potvrzovací token už byl použit.');
   if (new Date(row.expires_at).getTime() < Date.now()) throw confirmationError('confirmation_expired', 'Potvrzovací token vypršel, zopakuj dry_run.');
   if (JSON.stringify(JSON.parse(row.args_json ?? '{}')) !== JSON.stringify(rest)) {
     throw confirmationError('confirmation_args_mismatch', 'Parametry se liší od dry_run, zopakuj dry_run se stejnými parametry.');
   }
-  await runQuery(
-    'UPDATE mcp_confirmations SET used = 1 WHERE token_hash = ?', [row.token_hash],
-    'UPDATE mcp_confirmations SET used = 1 WHERE token_hash = $1', [row.token_hash],
-  );
+  await runQuery('UPDATE mcp_confirmations SET used = 1 WHERE token_hash = ?', [row.token_hash]);
   return execute();
 };
 
@@ -985,7 +966,7 @@ export const writeTools: ToolDef[] = [
     handler: async (a) => twoPhase('inzerty_logs_clear', a,
       async () => 'Vymaže všechny runtime logy (audit log zůstává).',
       async () => {
-        await runQuery('DELETE FROM runtime_logs', [], 'DELETE FROM runtime_logs', []);
+        await runQuery('DELETE FROM runtime_logs', []);
         return { success: true };
       }),
   },

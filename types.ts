@@ -175,7 +175,6 @@ export interface Config {
   signature?: string;
   // Pomocné volby pro .env snippet v nastavení (bez tajemství)
   envPrefs?: {
-    usePostgres: boolean;
     ollamaUrl: string;
   };
 }

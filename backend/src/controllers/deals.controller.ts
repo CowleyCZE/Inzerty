@@ -22,8 +22,7 @@ export const normalizeDealState = (row: any) => ({
 // Deska obchodů: stejná definice aktivní shody jako pipeline
 // (meta status != 'stale', resolved = 0; terminální stavy zůstávají).
 export const getDealsBoard = async (): Promise<any[]> => {
-  return queryAll<any>(
-    `SELECT
+  return queryAll<any>(`SELECT
        ds.*,
        m.offer_id,
        m.demand_id,
@@ -39,27 +38,7 @@ export const getDealsBoard = async (): Promise<any[]> => {
      LEFT JOIN match_meta mm ON mm.match_key = ds.match_key
      WHERE COALESCE(mm.status, 'new') <> 'stale'
        AND (COALESCE(mm.resolved, 0) = 0 OR ds.state IN ('completed', 'cancelled'))
-     ORDER BY ds.state_changed_at DESC`,
-    [],
-    `SELECT
-       ds.*,
-       m.offer_id,
-       m.demand_id,
-       a1.title as offer_title,
-       a1.price as offer_price,
-       a2.title as demand_title,
-       a2.price as demand_price,
-       (CAST(COALESCE(a2.price_value, 0) AS REAL) - CAST(COALESCE(a1.price_value, 0) AS REAL)) as arbitrage_score
-     FROM deal_states ds
-     LEFT JOIN matches m ON EXISTS (SELECT 1 FROM ads x1 JOIN ads x2 ON x2.id = m.demand_id WHERE x1.id = m.offer_id AND ((COALESCE(x1.url,x1.id) || '__' || COALESCE(x2.url,x2.id)) = ds.match_key OR (m.offer_id || '__' || m.demand_id) = ds.match_key))
-     LEFT JOIN ads a1 ON a1.id = m.offer_id
-     LEFT JOIN ads a2 ON a2.id = m.demand_id
-     LEFT JOIN match_meta mm ON mm.match_key = ds.match_key
-     WHERE COALESCE(mm.status, 'new') <> 'stale'
-       AND (COALESCE(mm.resolved, false) = false OR ds.state IN ('completed', 'cancelled'))
-     ORDER BY ds.state_changed_at DESC`,
-    [],
-  );
+     ORDER BY ds.state_changed_at DESC`, []);
 };
 
 export const pipeline = async (_req: Request, res: Response): Promise<void> => {
@@ -90,12 +69,7 @@ export const pipelineBoard = async (_req: Request, res: Response): Promise<void>
 export const overview = async (_req: Request, res: Response): Promise<void> => {
   const pipeline = await getDealPipeline();
   const allStates = await getAllDealStates();
-  const recentConversations = await queryAll<any>(
-    `SELECT * FROM conversations ORDER BY sent_at DESC LIMIT 25`,
-    [],
-    `SELECT * FROM conversations ORDER BY sent_at DESC LIMIT 25`,
-    [],
-  );
+  const recentConversations = await queryAll<any>(`SELECT * FROM conversations ORDER BY sent_at DESC LIMIT 25`, []);
   const stalledDeals = allStates.filter((row) => row.state === 'stalled').slice(0, 10).map(normalizeDealState);
 
   res.json({

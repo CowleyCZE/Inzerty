@@ -4,12 +4,7 @@ import { queryOne, runQuery } from '../utils/index.js';
 import { wsService } from '../websocket.js';
 
 const getLatestFollowup = async (matchKey: string): Promise<any | null> => {
-  return queryOne<any>(
-    `SELECT * FROM followup_schedule WHERE match_key = ? ORDER BY scheduled_at DESC, id DESC LIMIT 1`,
-    [matchKey],
-    `SELECT * FROM followup_schedule WHERE match_key = $1 ORDER BY scheduled_at DESC, id DESC LIMIT 1`,
-    [matchKey],
-  );
+  return queryOne<any>(`SELECT * FROM followup_schedule WHERE match_key = ? ORDER BY scheduled_at DESC, id DESC LIMIT 1`, [matchKey]);
 };
 
 const updateLatestFollowup = async (matchKey: string, updates: { status?: string; scheduledAt?: string; sentAt?: string }): Promise<void> => {
@@ -18,20 +13,11 @@ const updateLatestFollowup = async (matchKey: string, updates: { status?: string
     throw new Error('Follow-up not found');
   }
 
-  await runQuery(
-    `UPDATE followup_schedule
+  await runQuery(`UPDATE followup_schedule
      SET status = ?,
          scheduled_at = COALESCE(?, scheduled_at),
          sent_at = COALESCE(?, sent_at)
-     WHERE id = ?`,
-    [updates.status || followup.status, updates.scheduledAt || null, updates.sentAt || null, followup.id],
-    `UPDATE followup_schedule
-     SET status = $1,
-         scheduled_at = COALESCE($2, scheduled_at),
-         sent_at = COALESCE($3, sent_at)
-     WHERE id = $4`,
-    [updates.status || followup.status, updates.scheduledAt || null, updates.sentAt || null, followup.id],
-  );
+     WHERE id = ?`, [updates.status || followup.status, updates.scheduledAt || null, updates.sentAt || null, followup.id]);
 };
 
 const touchDealFollowup = async (matchKey: string, shouldPromoteToContacted = false): Promise<void> => {
@@ -44,16 +30,9 @@ const touchDealFollowup = async (matchKey: string, shouldPromoteToContacted = fa
     return;
   }
 
-  await runQuery(
-    `UPDATE deal_states
+  await runQuery(`UPDATE deal_states
      SET last_followup_at = ?, last_contact_at = COALESCE(last_contact_at, ?)
-     WHERE match_key = ?`,
-    [now, now, matchKey],
-    `UPDATE deal_states
-     SET last_followup_at = $1, last_contact_at = COALESCE(last_contact_at, $2)
-     WHERE match_key = $3`,
-    [now, now, matchKey],
-  );
+     WHERE match_key = ?`, [now, now, matchKey]);
 };
 
 export const get = async (req: Request, res: Response): Promise<void> => {

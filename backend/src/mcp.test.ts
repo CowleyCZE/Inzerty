@@ -61,14 +61,8 @@ describe('Fáze 2: MCP read-only server', () => {
     await saveAd({ id: 'd1', title: 'Koupím iPhone 13 Pro', price: '15000', url: 'https://example.cz/d1', date_posted: now, brand: 'Apple', ad_type: 'poptavka', scraped_at: now, location: 'Praha', description: 'Hledám' });
     await saveMatch('o1', 'd1', 90, false);
     await saveMatchMeta({ matchKey: 'https://example.cz/o1__https://example.cz/d1', status: 'new', priority: 'high' } as any);
-    await runQuery(
-      `UPDATE alert_settings SET telegram_bot_token = '123456:TAJNY-TOKEN-abcdef' WHERE id = 1`, [],
-      `UPDATE alert_settings SET telegram_bot_token = '123456:TAJNY-TOKEN-abcdef' WHERE id = 1`, [],
-    );
-    await runQuery(
-      `UPDATE export_settings SET api_key = 'sheets-tajny-klic-123456' WHERE id = 1`, [],
-      `UPDATE export_settings SET api_key = 'sheets-tajny-klic-123456' WHERE id = 1`, [],
-    );
+    await runQuery(`UPDATE alert_settings SET telegram_bot_token = '123456:TAJNY-TOKEN-abcdef' WHERE id = 1`, []);
+    await runQuery(`UPDATE export_settings SET api_key = 'sheets-tajny-klic-123456' WHERE id = 1`, []);
     await saveEmailSettings({ smtpHost: 'smtp.example.cz', smtpPort: 587, smtpUser: 'u', smtpPass: 'smtp-tajne-heslo', enabled: true } as any);
   }, 60000);
 
@@ -198,10 +192,7 @@ describe('Fáze 2: MCP read-only server', () => {
   it('audit log zaznamená volání bez tajemství', async () => {
     await toolJson('inzerty_health');
     const { queryAll } = await import('./utils/db-helpers.js');
-    const rows = await queryAll<any>(
-      `SELECT * FROM audit_log WHERE actor = 'mcp' ORDER BY id DESC LIMIT 5`, [],
-      `SELECT * FROM audit_log WHERE actor = 'mcp' ORDER BY id DESC LIMIT 5`, [],
-    );
+    const rows = await queryAll<any>(`SELECT * FROM audit_log WHERE actor = 'mcp' ORDER BY id DESC LIMIT 5`, []);
     expect(rows.length).toBeGreaterThan(0);
     expect(JSON.stringify(rows)).not.toContain(READ_KEY);
   });

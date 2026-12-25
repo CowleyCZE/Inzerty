@@ -2,27 +2,14 @@
  * Matching Service - Porovnávání inzerátů a arbitráž
  * 
  * Poskytuje matching logiku s:
- * - AI embedding matching (PostgreSQL pgvector)
+ * - AI embedding matching (cosine similarity v JS)
  * - Keyword-based matching
  * - Cosine similarity výpočty
  * - Opportunity score výpočty
  * - Filtrace podle blacklist/whitelist
  */
 
-import {
-  getAllAdsByType,
-  saveMatch,
-  saveMatchMeta,
-  initDealState,
-  getResolvedMatchKeys,
-  getExistingMatches,
-  markMatchStale,
-  updateAdModelAi,
-  updateAdEmbedding,
-  usingPostgres,
-  isPgVectorAvailable,
-  getPgVectorSimilarities,
-} from '../database.js';
+import { getAllAdsByType, saveMatch, saveMatchMeta, initDealState, getResolvedMatchKeys, getExistingMatches, markMatchStale, updateAdModelAi, updateAdEmbedding } from '../database.js';
 import { pushRuntimeLog } from '../utils/logger.js';
 import { ollamaManager, getAICacheKey, getCachedAIResponse, setCachedAIResponse } from '../utils/index.js';
 import axios from 'axios';
@@ -177,8 +164,6 @@ export const findMatches = async (
       ? await enrichWithAI(allDemands)
       : allDemands;
 
-    const useDatabaseVectorSearch = useAI && usingPostgres() && isPgVectorAvailable();
-
     // Porovnání
     let processedDemands = 0;
     for (const demandAd of enrichedDemands) {
@@ -196,21 +181,11 @@ export const findMatches = async (
       const demandModel = demandAd.model_ai || extractModelHeuristicLocal(demandAd.title, demandAd.description || '');
       const demandStorages = extractAllStorages(demandAd.title + ' ' + demandAd.description + ' ' + demandModel);
 
-
       // Ignorovat poptávky bez specifikovaného modelu
       if (!demandModel || demandModel.length < 3) continue;
 
       // Ignorovat obecné poptávky
       if (['koupím', 'hledám', 'sháním'].includes(demandAd.title.toLowerCase().trim())) continue;
-
-      const pgSimilarityMap = new Map<string, number>();
-
-      if (useDatabaseVectorSearch) {
-        const similarRows = await getPgVectorSimilarities(demandAd.id, 0.75);
-        similarRows.forEach((row: { offer_id: string; similarity: number }) => {
-          pgSimilarityMap.set(row.offer_id, similarityToPercent(row.similarity));
-        });
-      }
 
       for (const offerAd of enrichedOffers) {
         if (demandAd.brand !== offerAd.brand) continue;
@@ -258,7 +233,6 @@ export const findMatches = async (
                             extractStorage(offerAd.model_ai || '');
         if (demandStorages.size > 0 && offerStorage && !demandStorages.has(offerStorage)) continue;
 
-
         // Tablet vs telefon kontrola
         const offerModel = offerAd.model_ai || extractModelHeuristicLocal(offerAd.title, offerAd.description || '');
         const demandIsTablet = demandModel.toLowerCase().includes('ipad') || demandModel.toLowerCase().includes('tablet');
@@ -274,13 +248,7 @@ export const findMatches = async (
         if (!titleMatch) continue;
 
         if (useAI) {
-          const dbSimilarity = pgSimilarityMap.get(offerAd.id);
-
-          if (typeof dbSimilarity === 'number') {
-            similarityScore = dbSimilarity;
-            const modelMatch = checkModelMatch(demandModel, offerModel);
-            isMatch = similarityScore >= 85 && modelMatch;
-          } else if (demandAd.parsed_embedding && offerAd.parsed_embedding) {
+          if (demandAd.parsed_embedding && offerAd.parsed_embedding) {
             const sim = cosineSimilarity(demandAd.parsed_embedding, offerAd.parsed_embedding);
             // Skutečná cosine similarity — dřív se přičítalo +15 (strop 100),
             // takže všechny shody hlásily podobnost 100.
@@ -755,7 +723,6 @@ const ADJACENT_REGIONS = new Set<string>([
   '8-10','10-8',// Moravskoslezský (duplicitní PSC)
 ]);
 
-
 const extractPsc = (location: string): string | null => {
   const m = location.match(/(\d{3})\s?\d{2}/);
   return m ? m[1]! : null;
@@ -806,7 +773,6 @@ const extractAllStorages = (text: string): Set<number> => {
   }
   return result;
 };
-
 
 const cosineSimilarity = (a: number[], b: number[]): number => {
   let dotProduct = 0;

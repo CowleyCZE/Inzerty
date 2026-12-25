@@ -92,9 +92,8 @@ export const getPriorityWeightsResponse = async (): Promise<PriorityWeightsRespo
 };
 
 export const savePrioritySettings = async (settings: PrioritySettings): Promise<void> => {
-  await runQuery(
-    `INSERT INTO priority_settings (id, enabled, auto_sort_matches, highlight_top_priority, min_priority_score, notification_threshold, sort_order, updated_at)
-     VALUES (1, ?, ?, ?, ?, ?, ?, ${usingPostgresTimestamp()})
+  await runQuery(`INSERT INTO priority_settings (id, enabled, auto_sort_matches, highlight_top_priority, min_priority_score, notification_threshold, sort_order, updated_at)
+     VALUES (1, ?, ?, ?, ?, ?, ?, ${sqliteNow()})
      ON CONFLICT (id) DO UPDATE SET
        enabled = excluded.enabled,
        auto_sort_matches = excluded.auto_sort_matches,
@@ -102,33 +101,15 @@ export const savePrioritySettings = async (settings: PrioritySettings): Promise<
        min_priority_score = excluded.min_priority_score,
        notification_threshold = excluded.notification_threshold,
        sort_order = excluded.sort_order,
-       updated_at = excluded.updated_at`,
-    [boolToInt(settings.enabled), boolToInt(settings.auto_sort_matches), boolToInt(settings.highlight_top_priority), settings.min_priority_score, settings.notification_threshold, settings.sort_order],
-    `INSERT INTO priority_settings (id, enabled, auto_sort_matches, highlight_top_priority, min_priority_score, notification_threshold, sort_order, updated_at)
-     VALUES (1, $1, $2, $3, $4, $5, $6, NOW())
-     ON CONFLICT (id) DO UPDATE SET
-       enabled = EXCLUDED.enabled,
-       auto_sort_matches = EXCLUDED.auto_sort_matches,
-       highlight_top_priority = EXCLUDED.highlight_top_priority,
-       min_priority_score = EXCLUDED.min_priority_score,
-       notification_threshold = EXCLUDED.notification_threshold,
-       sort_order = EXCLUDED.sort_order,
-       updated_at = NOW()`,
-    [settings.enabled, settings.auto_sort_matches, settings.highlight_top_priority, settings.min_priority_score, settings.notification_threshold, settings.sort_order],
-  );
+       updated_at = excluded.updated_at`, [boolToInt(settings.enabled), boolToInt(settings.auto_sort_matches), boolToInt(settings.highlight_top_priority), settings.min_priority_score, settings.notification_threshold, settings.sort_order]);
 };
 
-const usingPostgresTimestamp = (): string => 'datetime(\'now\')';
+const sqliteNow = (): string => 'datetime(\'now\')';
 
 const boolToInt = (value: boolean): number => (value ? 1 : 0);
 
 export const getPrioritySettings = async (): Promise<PrioritySettings> => {
-  const row = await queryOne<any>(
-    `SELECT * FROM priority_settings WHERE id = 1`,
-    [],
-    `SELECT * FROM priority_settings WHERE id = 1`,
-    [],
-  );
+  const row = await queryOne<any>(`SELECT * FROM priority_settings WHERE id = 1`, []);
 
   return {
     enabled: !!row?.enabled,
@@ -141,33 +122,17 @@ export const getPrioritySettings = async (): Promise<PrioritySettings> => {
 };
 
 export const saveUserCapacity = async (capacity: CapacityState): Promise<void> => {
-  await runQuery(
-    `INSERT INTO user_capacity (id, max_deals, available_hours_per_week, preferred_brands, updated_at)
-     VALUES (1, ?, ?, ?, ${usingPostgresTimestamp()})
+  await runQuery(`INSERT INTO user_capacity (id, max_deals, available_hours_per_week, preferred_brands, updated_at)
+     VALUES (1, ?, ?, ?, ${sqliteNow()})
      ON CONFLICT (id) DO UPDATE SET
        max_deals = excluded.max_deals,
        available_hours_per_week = excluded.available_hours_per_week,
        preferred_brands = excluded.preferred_brands,
-       updated_at = excluded.updated_at`,
-    [capacity.max_active_deals, 20, JSON.stringify(capacity.preferred_brands)],
-    `INSERT INTO user_capacity (id, max_deals, available_hours_per_week, preferred_brands, updated_at)
-     VALUES (1, $1, $2, $3, NOW())
-     ON CONFLICT (id) DO UPDATE SET
-       max_deals = EXCLUDED.max_deals,
-       available_hours_per_week = EXCLUDED.available_hours_per_week,
-       preferred_brands = EXCLUDED.preferred_brands,
-       updated_at = NOW()`,
-    [capacity.max_active_deals, 20, JSON.stringify(capacity.preferred_brands)],
-  );
+       updated_at = excluded.updated_at`, [capacity.max_active_deals, 20, JSON.stringify(capacity.preferred_brands)]);
 };
 
 export const getUserCapacity = async (): Promise<CapacityState> => {
-  const row = await queryOne<any>(
-    `SELECT * FROM user_capacity WHERE id = 1`,
-    [],
-    `SELECT * FROM user_capacity WHERE id = 1`,
-    [],
-  );
+  const row = await queryOne<any>(`SELECT * FROM user_capacity WHERE id = 1`, []);
   const maxActive = Number(row?.max_deals ?? 10);
   const currentActiveDeals = await getCurrentActiveDeals();
   const availableCapacity = Math.max(0, maxActive - currentActiveDeals);
@@ -184,20 +149,14 @@ export const getUserCapacity = async (): Promise<CapacityState> => {
 };
 
 const getCurrentActiveDeals = async (): Promise<number> => {
-  const row = await queryOne<{ count: number }>(
-    `SELECT COUNT(*) as count FROM deal_states WHERE state NOT IN ('completed', 'cancelled')`,
-    [],
-    `SELECT COUNT(*) as count FROM deal_states WHERE state NOT IN ('completed', 'cancelled')`,
-    [],
-  );
+  const row = await queryOne<{ count: number }>(`SELECT COUNT(*) as count FROM deal_states WHERE state NOT IN ('completed', 'cancelled')`, []);
   return Number(row?.count || 0);
 };
 
 export const getPriorityAutomationSettings = async (): Promise<PrioritySettings> => getPrioritySettings();
 
 const calculateBrandTrend = async (brand: string): Promise<{ demand: number; price: number; models: string[] }> => {
-  const trendRow = await queryOne<any>(
-    `SELECT
+  const trendRow = await queryOne<any>(`SELECT
        AVG(price_change_percent) as avg_price_change,
        AVG(CASE
          WHEN demand_level = 'high' THEN 15
@@ -206,26 +165,8 @@ const calculateBrandTrend = async (brand: string): Promise<{ demand: number; pri
          ELSE 0
        END) as avg_demand
      FROM market_trends
-     WHERE brand = ?`,
-    [brand],
-    `SELECT
-       AVG(price_change_percent) as avg_price_change,
-       AVG(CASE
-         WHEN demand_level = 'high' THEN 15
-         WHEN demand_level = 'medium' THEN 5
-         WHEN demand_level = 'low' THEN -10
-         ELSE 0
-       END) as avg_demand
-     FROM market_trends
-     WHERE brand = $1`,
-    [brand],
-  );
-  const modelRows = await queryAll<{ model: string }>(
-    `SELECT model FROM market_trends WHERE brand = ? ORDER BY calculated_at DESC LIMIT 3`,
-    [brand],
-    `SELECT model FROM market_trends WHERE brand = $1 ORDER BY calculated_at DESC LIMIT 3`,
-    [brand],
-  );
+     WHERE brand = ?`, [brand]);
+  const modelRows = await queryAll<{ model: string }>(`SELECT model FROM market_trends WHERE brand = ? ORDER BY calculated_at DESC LIMIT 3`, [brand]);
   return {
     demand: Number(trendRow?.avg_demand || 0),
     price: Number(trendRow?.avg_price_change || 0),
@@ -241,24 +182,12 @@ export const getMarketTrends = async (): Promise<Array<{
   popular_models: string[];
   last_updated: string;
 }>> => {
-  const rows = await queryAll<any>(
-    `SELECT brand, model, avg_price, price_change_percent, demand_level, calculated_at
+  const rows = await queryAll<any>(`SELECT brand, model, avg_price, price_change_percent, demand_level, calculated_at
      FROM market_trends
-     ORDER BY calculated_at DESC`,
-    [],
-    `SELECT brand, model, avg_price, price_change_percent, demand_level, calculated_at
-     FROM market_trends
-     ORDER BY calculated_at DESC`,
-    [],
-  );
+     ORDER BY calculated_at DESC`, []);
 
   if (rows.length === 0) {
-    const adRows = await queryAll<any>(
-      `SELECT brand, model_ai, title, price_value, scraped_at FROM ads WHERE brand IS NOT NULL AND brand != '' ORDER BY scraped_at DESC LIMIT 100`,
-      [],
-      `SELECT brand, model_ai, title, price_value, scraped_at FROM ads WHERE brand IS NOT NULL AND brand != '' ORDER BY scraped_at DESC LIMIT 100`,
-      [],
-    );
+    const adRows = await queryAll<any>(`SELECT brand, model_ai, title, price_value, scraped_at FROM ads WHERE brand IS NOT NULL AND brand != '' ORDER BY scraped_at DESC LIMIT 100`, []);
     const grouped = new Map<string, any[]>();
     adRows.forEach((row) => {
       const list = grouped.get(row.brand) || [];
@@ -306,8 +235,7 @@ export const getMarketTrends = async (): Promise<Array<{
 };
 
 export const fetchMatchContexts = async (): Promise<MatchContext[]> => {
-  return queryAll<any>(
-    `SELECT
+  return queryAll<any>(`SELECT
        m.offer_id,
        m.demand_id,
        m.similarity_score,
@@ -334,38 +262,7 @@ export const fetchMatchContexts = async (): Promise<MatchContext[]> => {
      JOIN ads a1 ON a1.id = m.offer_id
      JOIN ads a2 ON a2.id = m.demand_id
      LEFT JOIN match_meta mm ON mm.match_key = (COALESCE(a1.url,a1.id) || '__' || COALESCE(a2.url,a2.id))
-     ORDER BY m.created_at DESC`,
-    [],
-    `SELECT
-       m.offer_id,
-       m.demand_id,
-       m.similarity_score,
-       m.is_ai_match,
-       m.created_at as match_created_at,
-       a1.title as offer_title,
-       a1.price as offer_price,
-       a1.price_value as offer_price_value,
-       a1.location as offer_location,
-       a1.url as offer_url,
-       a2.title as demand_title,
-       a2.price as demand_price,
-       a2.price_value as demand_price_value,
-       a2.location as demand_location,
-       a2.url as demand_url,
-       mm.match_key,
-       mm.status,
-       mm.note,
-       mm.priority,
-       mm.last_action_at,
-       mm.resolved,
-       mm.follow_up_at
-     FROM matches m
-     JOIN ads a1 ON a1.id = m.offer_id
-     JOIN ads a2 ON a2.id = m.demand_id
-     LEFT JOIN match_meta mm ON mm.match_key = (COALESCE(a1.url,a1.id) || '__' || COALESCE(a2.url,a2.id))
-     ORDER BY m.created_at DESC`,
-    [],
-  ).then((rows) =>
+     ORDER BY m.created_at DESC`, []).then((rows) =>
     rows.map((row) => ({
       matchKey: row.match_key || `${row.offer_url || row.offer_id}__${row.demand_url || row.demand_id}`,
       offer: {
@@ -406,12 +303,7 @@ const parsePrice = (value: string | number | null | undefined): number => {
 };
 
 const getFraudPenalty = async (matchKey: string): Promise<number> => {
-  const row = await queryOne<any>(
-    `SELECT risk_score FROM fraud_analysis_history WHERE match_key = ? ORDER BY analyzed_at DESC LIMIT 1`,
-    [matchKey],
-    `SELECT risk_score FROM fraud_analysis_history WHERE match_key = $1 ORDER BY analyzed_at DESC LIMIT 1`,
-    [matchKey],
-  );
+  const row = await queryOne<any>(`SELECT risk_score FROM fraud_analysis_history WHERE match_key = ? ORDER BY analyzed_at DESC LIMIT 1`, [matchKey]);
   return Number(row?.risk_score || 0);
 };
 
@@ -471,20 +363,11 @@ export const getPriorityScore = async (match: MatchContext): Promise<PrioritySco
 
 export const persistPriority = async (score: PriorityScore): Promise<void> => {
   const priorityValue = score.recommendation === 'prioritize' ? 'high' : score.recommendation === 'skip' ? 'low' : 'medium';
-  await runQuery(
-    `INSERT INTO match_meta (match_key, status, note, priority, last_action_at, resolved, follow_up_at, follow_up_state, checklist_json, updated_at)
-     VALUES (?, 'new', '', ?, ?, 0, '', 'none', '{}', ${usingPostgresTimestamp()})
+  await runQuery(`INSERT INTO match_meta (match_key, status, note, priority, last_action_at, resolved, follow_up_at, follow_up_state, checklist_json, updated_at)
+     VALUES (?, 'new', '', ?, ?, 0, '', 'none', '{}', ${sqliteNow()})
      ON CONFLICT (match_key) DO UPDATE SET
        priority = excluded.priority,
-       updated_at = excluded.updated_at`,
-    [score.matchKey, priorityValue, score.calculatedAt],
-    `INSERT INTO match_meta (match_key, status, note, priority, last_action_at, resolved, follow_up_at, follow_up_state, checklist_json, updated_at)
-     VALUES ($1, 'new', '', $2, $3, false, '', 'none', '{}', NOW())
-     ON CONFLICT (match_key) DO UPDATE SET
-       priority = EXCLUDED.priority,
-       updated_at = NOW()`,
-    [score.matchKey, priorityValue, score.calculatedAt],
-  );
+       updated_at = excluded.updated_at`, [score.matchKey, priorityValue, score.calculatedAt]);
 };
 
 export const buildPriorityDashboard = async (): Promise<{ matches: Array<any>; stats: any }> => {
@@ -572,12 +455,7 @@ export const marketTrends = async (_req: Request, res: Response): Promise<void> 
 };
 
 export const historicalAccuracy = async (_req: Request, res: Response): Promise<void> => {
-  const rows = await queryAll<any>(
-    `SELECT * FROM deal_analytics WHERE closed_at IS NOT NULL ORDER BY closed_at DESC`,
-    [],
-    `SELECT * FROM deal_analytics WHERE closed_at IS NOT NULL ORDER BY closed_at DESC`,
-    [],
-  );
+  const rows = await queryAll<any>(`SELECT * FROM deal_analytics WHERE closed_at IS NOT NULL ORDER BY closed_at DESC`, []);
 
   if (rows.length < 5) {
     res.json({ accuracy: null });

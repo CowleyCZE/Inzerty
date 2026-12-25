@@ -34,7 +34,7 @@ app.use((req, res, next) => {
 // Veřejný health bez dat (jen booleany), zbytek API vyžaduje API klíč.
 app.get('/health', async (_req, res) => {
   try {
-    const dbAlive = !!(await queryOne<{ ok: number }>('SELECT 1 as ok', [], 'SELECT 1 as ok', []));
+    const dbAlive = !!(await queryOne<{ ok: number }>('SELECT 1 as ok', []));
     const ollama = await ollamaManager.checkStatus().catch(() => false);
     res.json({ success: true, backend: true, db: dbAlive, ollama, ts: new Date().toISOString() });
   } catch {

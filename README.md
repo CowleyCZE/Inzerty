@@ -85,12 +85,9 @@ končí až po sérii 20 z nich, na limitu, nebo na konci výpisu (commit
 - Frontend umí filtrovat minimální zisk
 - Řazení výsledků podle výnosnosti
 
-### ⚠️ PostgreSQL + pgvector (experimentální)
+### Databáze
 
-- **Výchozí a podporovaný režim:** SQLite (bezstarostné spuštění bez konfigurace)
-- **Experimentálně:** PostgreSQL (`DB_CLIENT=postgres` + `DATABASE_URL`), volitelně
-  pgvector pro výpočty podobnosti přímo v databázi. Režim nemá integrační testy
-  ani živé ověření — viz varování v sekci Konfigurace.
+- Jen SQLite (`backend/inzerty.db`, volitelně `SQLITE_PATH`); PostgreSQL režim byl odstraněn (audit 2026-12-25, bod 9).
 
 ---
 
@@ -127,7 +124,7 @@ chatu — Telegram/Discord/webhook se nenastavují.
 |--------|-------|
 | **Frontend** | React 19, TypeScript, Vite |
 | **Backend** | Node.js, Express, Axios, Cheerio |
-| **Databáze** | SQLite (default), PostgreSQL (experimentální) |
+| **Databáze** | SQLite |
 | **AI** | Ollama (výchozí `all-minilm:22m`, jen embeddingy) |
 | **Jazyk** | TypeScript (97.9%) |
 
@@ -251,103 +248,7 @@ Všechny nastavení se provádějí přes **environment proměnné** v souboru `
 # Aplikace automaticky použije SQLite databázi: backend/inzerty.db
 ```
 
-### 2️⃣ PostgreSQL (experimentální, nedoporučeno pro ostrý provoz)
-
-> [!WARNING]
-> PostgreSQL režim je **experimentální**: kód existuje, ale nemá integrační
-> testy proti živé databázi a nebyl živě ověřený. Výchozí a podporovaná je
-> SQLite. Přepnutí znamená prázdnou novou databázi — data se ze SQLite
-> automaticky nemigrují, zálohy SQLite (`backend/backups/`) v PG režimu
-> nevznikají a některé dotazy můžou selhat na rozdílech dialektů. Rozhodnutí
-> o přechodu je na provozovateli; před přepnutím si zálohujte SQLite soubor
-> a počítejte s návratem přes `DB_CLIENT=sqlite`.
-
-Pokud přesto chcete vyzkoušet PostgreSQL místo SQLite:
-
-#### Instalace PostgreSQL (Linux/macOS)
-
-**macOS (Homebrew):**
-
-```bash
-brew install postgresql
-brew services start postgresql
-```
-
-**Ubuntu/Debian:**
-
-```bash
-# Instalace postgreSQL (verze 16 odpovídá Ubuntu 24.04)
-sudo apt-get install postgresql postgresql-contrib postgresql-16-pgvector
-sudo systemctl start postgresql
-```
-
-**Windows:**
-
-- Stáhněte z [postgresql.org](https://www.postgresql.org/download/windows/)
-- Spusťte instalátor
-
-#### Vytvoření databáze a uživatele
-
-Nejjednodušší způsob je použít utilitu `psql` (interactive terminal).
-
-```bash
-# Přihlášení jako superuživatel postgres (Linux)
-sudo -u postgres psql
-
-# NEBO přihlášení pod vaším uživatelem (pokud máte práva)
-psql -U postgres
-
-# V PostgreSQL terminálu (postupně zadejte příkazy):
-CREATE DATABASE inzerty;
-CREATE USER inzerty_user WITH PASSWORD 'tvoje_heslo';
-GRANT ALL PRIVILEGES ON DATABASE inzerty TO inzerty_user;
-
-# Pokud používáte novější PostgreSQL (15+), je potřeba povolit schéma pro uživatele:
-\c inzerty
-GRANT ALL ON SCHEMA public TO inzerty_user;
-
-# Ukončení psql
-\q
-```
-
-> [!TIP]
-> Tabulky se vytvoří automaticky při prvním spuštění backendu díky funkci `initDb()`. Není potřeba manuálně spouštět SQL skripty.
-
-#### Konfigurace v .envv
-
-Vytvořte nebo upravte soubor `backend/.env`:
-
-```bash
-# Databáze (experimentální režim, viz varování výše)
-DB_CLIENT=postgres
-DATABASE_URL="postgresql://inzerty_user:tvoje_hesla@localhost:5432/inzerty"
-
-```
-
-pgvector se detekuje automaticky podle nainstalované extension `vector`
-v databázi; proměnná `ENABLE_PGVECTOR` se v kódu nečte.
-
-#### Instalace pgvector (pokročilé)
-
-Extension `vector` musí být povolena v konkrétní databázi.
-
-```bash
-# Pokud jste stále v psql, přepněte se do databáze 'inzerty':
-\c inzerty
-
-# Pokud jste v shellu (terminálu), připojte se přímo k databáze:
-# psql -U postgres -d inzerty
-
-# Následně spusťte SQL příkaz pro aktivaci:
-CREATE EXTENSION IF NOT EXISTS vector;
-
-# Ověření:
-SELECT * FROM pg_extension WHERE extname = 'vector';
-```
-
----
-
-### 3️⃣ Ollama - AI porovnání inzerátů
+### 2️⃣ Ollama - AI porovnání inzerátů
 
 Pokud chcete používat AI pro inteligentní porovnání inzerátů:
 
@@ -396,13 +297,8 @@ Vytvořte soubor `backend/.env` s následujícím obsahem:
 
 ```bash
 # ===== DATABASE =====
-# SQLite (default)
-# DB_CLIENT=sqlite
-# DATABASE_URL=./inzerty.db
-
-# PostgreSQL (experimentální — výchozí je SQLite, viz varování výše)
-# DB_CLIENT=postgres
-# DATABASE_URL="postgresql://inzerty_user:tvoje_hesla@localhost:5432/inzerty"
+# Jen SQLite (backend/inzerty.db, volitelně SQLITE_PATH)
+# SQLITE_PATH=./inzerty.db
 
 # ===== OLLAMA (AI) =====
 OLLAMA_URL="http://localhost:11434"
@@ -428,16 +324,6 @@ node -v
 # Smazat node_modules a reinstalovat
 rm -rf node_modules package-lock.json
 npm install
-```
-
-### PostgreSQL nejedná
-
-```bash
-# Ověřte, zda PostgreSQL běží
-sudo systemctl status postgresql
-
-# Otestujte připojení
-psql -U postgres -d inzerty
 ```
 
 ### Ollama se nespojuje
@@ -492,7 +378,7 @@ Máte problém? Otevřete [Issue](https://github.com/CowleyCZE/Inzerty/issues) n
   kupujícímu, že telefon zatím nemáme u sebe a můžeme ho zajistit od jiného
   prodávajícího; netvrdí se vlastnictví, stav, fotky ani doklady bez ověření
   a předání je vždy pouze zasláním na dobírku, osobní předání se nenabízí.
-- Známá omezení: zrušení jobu je kooperativní (mezi kroky, ne uprostřed HTTP požadavku scraperu); embedding-only Ollama model (`all-minilm:22m`) neumí generovat text — AI zprávy pak vrací označený `source: "fallback"`. PostgreSQL režim je experimentální (bez integračních testů a živého ověření), proxy rotace není implementovaná ani nastavitelná a scheduler není v aplikaci (ranní běhy zajišťuje Muse, viz Automatizace výše). Historické plány v `docs/archive/` (`dokumentace/`, `todo.md`, `opravy-todo.md`, `refaktorovani/`) neodpovídají aktuálnímu kódu — aktuální je README a `docs/`.
+- Známá omezení: zrušení jobu je kooperativní (mezi kroky, ne uprostřed HTTP požadavku scraperu); embedding-only Ollama model (`all-minilm:22m`) neumí generovat text — AI zprávy pak vrací označený `source: "fallback"`. Databáze je jen SQLite, proxy rotace není implementovaná ani nastavitelná a scheduler není v aplikaci (ranní běhy zajišťuje Muse, viz Automatizace výše). Historické plány v `docs/archive/` (`dokumentace/`, `todo.md`, `opravy-todo.md`, `refaktorovani/`) neodpovídají aktuálnímu kódu — aktuální je README a `docs/`.
 
 ---
 

@@ -23,8 +23,6 @@ const SettingsPage: React.FC<SettingsPageProps> = ({ config, onSave, onClearData
     signature, setSignature,
     isSaving, isClearingDb,
     statusMessage,
-    usePostgres, setUsePostgres,
-    postgresUrl, setPostgresUrl,
     ollamaUrl, setOllamaUrl,
     envSnippet,
     handleSave, handleClearDb,
@@ -92,8 +90,6 @@ const SettingsPage: React.FC<SettingsPageProps> = ({ config, onSave, onClearData
               draft={draft} setDraft={setDraft}
               ollamaUrl={ollamaUrl} setOllamaUrl={setOllamaUrl}
               signature={signature} setSignature={setSignature}
-              usePostgres={usePostgres} setUsePostgres={setUsePostgres}
-              postgresUrl={postgresUrl} setPostgresUrl={setPostgresUrl}
               handleClearDb={handleClearDb}
               isClearingDb={isClearingDb}
             />

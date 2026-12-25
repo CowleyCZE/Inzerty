@@ -8,8 +8,8 @@ interface UseSettingsFormOptions {
 }
 
 // Staré localStorage klíče: jen jednorázová migrace do backend configu,
-// po úspěšném uložení se mažou. Tajemství (postgres URL)
-// se nikdy neukládají — žijí jen v backend/.env.
+// po úspěšném uložení se mažou. Tajemství se nikdy neukládají —
+// žijí jen v backend/.env.
 const LEGACY_KEYS = [
   'inzerty_signature_v1',
   'inzerty_use_postgres',
@@ -26,9 +26,7 @@ export const useSettingsForm = ({ config, onSave, onClearDatabase }: UseSettings
   const [isClearingDb, setIsClearingDb] = useState(false);
   const [statusMessage, setStatusMessage] = useState('');
 
-  // DB volby pro .env snippet (bez tajemství, perzistentně v configu)
-  const [usePostgres, setUsePostgres] = useState(false);
-  const [postgresUrl, setPostgresUrl] = useState('postgresql://postgres@localhost:5432/inzerty');
+  // Volby pro .env snippet (bez tajemství, perzistentně v configu)
   const [ollamaUrl, setOllamaUrl] = useState('http://localhost:11434');
 
   useEffect(() => {
@@ -44,7 +42,6 @@ export const useSettingsForm = ({ config, onSave, onClearDatabase }: UseSettings
       }
     };
     setSignature(config.signature ?? legacy('inzerty_signature_v1') ?? '');
-    setUsePostgres(config.envPrefs?.usePostgres ?? legacy('inzerty_use_postgres') === 'true');
     setOllamaUrl(config.envPrefs?.ollamaUrl ?? legacy('inzerty_ollama_url') ?? 'http://localhost:11434');
   }, [config]);
 
@@ -55,7 +52,7 @@ export const useSettingsForm = ({ config, onSave, onClearDatabase }: UseSettings
       await onSave({
         ...draft,
         signature,
-        envPrefs: { usePostgres, ollamaUrl },
+        envPrefs: { ollamaUrl },
       });
       // Migrace dokončena: staré klíče už nejsou potřeba.
       LEGACY_KEYS.forEach((key) => localStorage.removeItem(key));
@@ -91,11 +88,10 @@ export const useSettingsForm = ({ config, onSave, onClearDatabase }: UseSettings
     const lines = [
       `OLLAMA_URL=${ollamaUrl}`,
       `OLLAMA_MODEL=${draft.ollamaModel || 'all-minilm:22m'}`,
-      usePostgres ? 'DB_CLIENT=postgres' : 'DB_CLIENT=sqlite',
-      usePostgres ? `DATABASE_URL=${postgresUrl}` : '# DATABASE_URL (jen pro PostgreSQL)',
+      '# Databáze: SQLite (backend/inzerty.db, volitelně SQLITE_PATH)',
     ];
     return lines.join('\n');
-  }, [draft.ollamaModel, usePostgres, ollamaUrl, postgresUrl]);
+  }, [draft.ollamaModel, ollamaUrl]);
 
   return {
     draft,
@@ -105,10 +101,6 @@ export const useSettingsForm = ({ config, onSave, onClearDatabase }: UseSettings
     isSaving,
     isClearingDb,
     statusMessage,
-    usePostgres,
-    setUsePostgres,
-    postgresUrl,
-    setPostgresUrl,
     ollamaUrl,
     setOllamaUrl,
     envSnippet,

@@ -1,53 +1,22 @@
-import { getPgPool, getSqliteDb, usingPostgres } from '../database.js';
+import { getSqliteDb } from '../database.js';
 
-export const queryAll = async <T>(
-  sqliteQuery: string,
-  sqliteParams: any[] = [],
-  pgQuery?: string,
-  pgParams: any[] = [],
-): Promise<T[]> => {
-  if (usingPostgres()) {
-    const pool = getPgPool();
-    const res = await pool.query(pgQuery || sqliteQuery, pgParams);
-    return res.rows as T[];
-  }
-
+/** SQLite dotaz vracející všechny řádky (placeholdery `?`). */
+export const queryAll = async <T>(query: string, params: any[] = []): Promise<T[]> => {
   const db = await getSqliteDb();
-  return db.all<T[]>(sqliteQuery, sqliteParams);
+  return db.all<T[]>(query, params);
 };
 
-export const queryOne = async <T>(
-  sqliteQuery: string,
-  sqliteParams: any[] = [],
-  pgQuery?: string,
-  pgParams: any[] = [],
-): Promise<T | null> => {
-  if (usingPostgres()) {
-    const pool = getPgPool();
-    const res = await pool.query(pgQuery || sqliteQuery, pgParams);
-    const row = (res.rows as T[])[0];
-    return row !== undefined ? row : null;
-  }
-
+/** SQLite dotaz vracející první řádek, nebo null. */
+export const queryOne = async <T>(query: string, params: any[] = []): Promise<T | null> => {
   const db = await getSqliteDb();
-  const row = await db.get<T>(sqliteQuery, sqliteParams);
+  const row = await db.get<T>(query, params);
   return row !== undefined ? row : null;
 };
 
-export const runQuery = async (
-  sqliteQuery: string,
-  sqliteParams: any[] = [],
-  pgQuery?: string,
-  pgParams: any[] = [],
-): Promise<void> => {
-  if (usingPostgres()) {
-    const pool = getPgPool();
-    await pool.query(pgQuery || sqliteQuery, pgParams);
-    return;
-  }
-
+/** SQLite příkaz bez výsledku. */
+export const runQuery = async (query: string, params: any[] = []): Promise<void> => {
   const db = await getSqliteDb();
-  await db.run(sqliteQuery, sqliteParams);
+  await db.run(query, params);
 };
 
 export const parseJson = <T>(value: string | null | undefined, fallback: T): T => {

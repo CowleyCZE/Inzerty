@@ -8,7 +8,7 @@
  * - fraud_thresholds
  */
 
-import { getSqliteDb, getPgPool, usingPostgres } from '../connection.js';
+import { getSqliteDb } from '../connection.js';
 import type { FraudFlagRow, SellerWatchlistRow, FraudAnalysisHistoryRow, FraudThresholdsRow } from '../types.js';
 
 export interface FraudFlagInput {
@@ -38,15 +38,7 @@ export interface WatchlistInput {
 export const saveFraudFlag = async (input: FraudFlagInput): Promise<void> => {
   const now = new Date().toISOString();
 
-  if (usingPostgres()) {
-    const pool = getPgPool();
-    await pool.query(
-      `INSERT INTO fraud_flags (ad_url, ad_title, risk_level, risk_score, flags, detected_at)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
-      [input.adUrl, input.adTitle, input.riskLevel, input.riskScore, JSON.stringify(input.flags), now],
-    );
-    return;
-  }
+  
 
   const db = await getSqliteDb();
   await db.run(
@@ -60,24 +52,7 @@ export const saveFraudFlag = async (input: FraudFlagInput): Promise<void> => {
  * Get fraud flags
  */
 export const getFraudFlags = async (adUrl?: string, unresolvedOnly = true): Promise<FraudFlagRow[]> => {
-  if (usingPostgres()) {
-    const pool = getPgPool();
-    if (adUrl) {
-      const res = await pool.query(
-        `SELECT * FROM fraud_flags WHERE ad_url = $1 ORDER BY detected_at DESC`,
-        [adUrl],
-      );
-      return res.rows as FraudFlagRow[];
-    }
-    if (unresolvedOnly) {
-      const res = await pool.query(
-        `SELECT * FROM fraud_flags WHERE is_resolved = FALSE ORDER BY risk_score DESC, detected_at DESC`,
-      );
-      return res.rows as FraudFlagRow[];
-    }
-    const res = await pool.query(`SELECT * FROM fraud_flags ORDER BY risk_score DESC, detected_at DESC`);
-    return res.rows as FraudFlagRow[];
-  }
+  
 
   const db = await getSqliteDb();
   if (adUrl) {
@@ -100,14 +75,7 @@ export const getFraudFlags = async (adUrl?: string, unresolvedOnly = true): Prom
 export const resolveFraudFlag = async (fraudId: number): Promise<void> => {
   const now = new Date().toISOString();
 
-  if (usingPostgres()) {
-    const pool = getPgPool();
-    await pool.query(
-      `UPDATE fraud_flags SET is_resolved = TRUE, resolved_at = $1 WHERE id = $2`,
-      [now, fraudId],
-    );
-    return;
-  }
+  
 
   const db = await getSqliteDb();
   await db.run(
@@ -120,20 +88,7 @@ export const resolveFraudFlag = async (fraudId: number): Promise<void> => {
  * Add seller to watchlist
  */
 export const addToWatchlist = async (input: WatchlistInput): Promise<void> => {
-  if (usingPostgres()) {
-    const pool = getPgPool();
-    await pool.query(
-      `INSERT INTO seller_watchlist (seller_identifier, reason, risk_score, expires_at, notes)
-       VALUES ($1, $2, $3, $4, $5)
-       ON CONFLICT (seller_identifier) DO UPDATE SET
-       risk_score = EXCLUDED.risk_score,
-       incident_count = seller_watchlist.incident_count + 1,
-       notes = EXCLUDED.notes,
-       is_active = TRUE`,
-      [input.sellerIdentifier, input.reason, input.riskScore, input.expiresAt || null, input.notes || null],
-    );
-    return;
-  }
+  
 
   const db = await getSqliteDb();
   await db.run(
@@ -152,18 +107,7 @@ export const addToWatchlist = async (input: WatchlistInput): Promise<void> => {
  * Get watchlist
  */
 export const getWatchlist = async (isActiveOnly = true): Promise<SellerWatchlistRow[]> => {
-  if (usingPostgres()) {
-    const pool = getPgPool();
-    if (isActiveOnly) {
-      const res = await pool.query(
-        `SELECT * FROM seller_watchlist WHERE is_active = TRUE AND (expires_at IS NULL OR expires_at > NOW())
-         ORDER BY risk_score DESC`,
-      );
-      return res.rows as SellerWatchlistRow[];
-    }
-    const res = await pool.query(`SELECT * FROM seller_watchlist ORDER BY risk_score DESC`);
-    return res.rows as SellerWatchlistRow[];
-  }
+  
 
   const db = await getSqliteDb();
   if (isActiveOnly) {
@@ -179,15 +123,7 @@ export const getWatchlist = async (isActiveOnly = true): Promise<SellerWatchlist
  * Check if seller is on watchlist
  */
 export const isSellerOnWatchlist = async (sellerIdentifier: string): Promise<boolean> => {
-  if (usingPostgres()) {
-    const pool = getPgPool();
-    const res = await pool.query(
-      `SELECT 1 FROM seller_watchlist
-       WHERE seller_identifier = $1 AND is_active = TRUE AND (expires_at IS NULL OR expires_at > NOW())`,
-      [sellerIdentifier],
-    );
-    return res.rows.length > 0;
-  }
+  
 
   const db = await getSqliteDb();
   const row = await db.get(
@@ -202,14 +138,7 @@ export const isSellerOnWatchlist = async (sellerIdentifier: string): Promise<boo
  * Remove seller from watchlist
  */
 export const removeFromWatchlist = async (sellerIdentifier: string): Promise<void> => {
-  if (usingPostgres()) {
-    const pool = getPgPool();
-    await pool.query(
-      `UPDATE seller_watchlist SET is_active = FALSE WHERE seller_identifier = $1`,
-      [sellerIdentifier],
-    );
-    return;
-  }
+  
 
   const db = await getSqliteDb();
   await db.run(
@@ -230,16 +159,7 @@ export const saveFraudAnalysis = async (
   flags: any[],
   recommendation: string
 ): Promise<void> => {
-  if (usingPostgres()) {
-    const pool = getPgPool();
-    await pool.query(
-      `INSERT INTO fraud_analysis_history 
-       (match_key, offer_url, demand_url, risk_level, risk_score, flags, recommendation, analyzed_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())`,
-      [matchKey, offerUrl, demandUrl, riskLevel, riskScore, JSON.stringify(flags), recommendation],
-    );
-    return;
-  }
+  
 
   const db = await getSqliteDb();
   await db.run(
@@ -254,21 +174,7 @@ export const saveFraudAnalysis = async (
  * Get fraud analysis history
  */
 export const getFraudAnalysisHistory = async (matchKey?: string, limit = 50, offset = 0): Promise<FraudAnalysisHistoryRow[]> => {
-  if (usingPostgres()) {
-    const pool = getPgPool();
-    if (matchKey) {
-      const res = await pool.query(
-        `SELECT * FROM fraud_analysis_history WHERE match_key = $1 ORDER BY analyzed_at DESC LIMIT $2 OFFSET $3`,
-        [matchKey, limit, offset],
-      );
-      return res.rows as FraudAnalysisHistoryRow[];
-    }
-    const res = await pool.query(
-      `SELECT * FROM fraud_analysis_history ORDER BY analyzed_at DESC LIMIT $1 OFFSET $2`,
-      [limit, offset],
-    );
-    return res.rows as FraudAnalysisHistoryRow[];
-  }
+  
 
   const db = await getSqliteDb();
   if (matchKey) {
@@ -294,28 +200,7 @@ export const getFraudAnalysisStats = async (): Promise<{
   critical: number;
   resolved: number;
 }> => {
-  if (usingPostgres()) {
-    const pool = getPgPool();
-    const res = await pool.query(`
-      SELECT 
-        COUNT(*) as total,
-        COUNT(*) FILTER (WHERE risk_level = 'low') as low,
-        COUNT(*) FILTER (WHERE risk_level = 'medium') as medium,
-        COUNT(*) FILTER (WHERE risk_level = 'high') as high,
-        COUNT(*) FILTER (WHERE risk_level = 'critical') as critical,
-        COUNT(*) FILTER (WHERE is_resolved = true) as resolved
-      FROM fraud_analysis_history
-    `);
-    const row = res.rows[0] as any;
-    return {
-      total: parseInt(row.total || '0', 10),
-      low: parseInt(row.low || '0', 10),
-      medium: parseInt(row.medium || '0', 10),
-      high: parseInt(row.high || '0', 10),
-      critical: parseInt(row.critical || '0', 10),
-      resolved: parseInt(row.resolved || '0', 10),
-    };
-  }
+  
 
   const db = await getSqliteDb();
   const row = await db.get<any>(`
@@ -349,23 +234,7 @@ export const saveFraudThresholds = async (thresholds: {
   autoWatchlistThreshold: number;
   enabled: boolean;
 }): Promise<void> => {
-  if (usingPostgres()) {
-    const pool = getPgPool();
-    await pool.query(
-      `INSERT INTO fraud_thresholds (id, low_risk_max, medium_risk_max, high_risk_max, critical_risk_min, auto_watchlist_threshold, enabled, updated_at)
-       VALUES (1, $1, $2, $3, $4, $5, $6, NOW())
-       ON CONFLICT (id) DO UPDATE SET
-       low_risk_max = EXCLUDED.low_risk_max,
-       medium_risk_max = EXCLUDED.medium_risk_max,
-       high_risk_max = EXCLUDED.high_risk_max,
-       critical_risk_min = EXCLUDED.critical_risk_min,
-       auto_watchlist_threshold = EXCLUDED.auto_watchlist_threshold,
-       enabled = EXCLUDED.enabled,
-       updated_at = NOW()`,
-      [thresholds.lowRiskMax, thresholds.mediumRiskMax, thresholds.highRiskMax, thresholds.criticalRiskMin, thresholds.autoWatchlistThreshold, thresholds.enabled ? 1 : 0],
-    );
-    return;
-  }
+  
 
   const db = await getSqliteDb();
   await db.run(
@@ -387,12 +256,7 @@ export const saveFraudThresholds = async (thresholds: {
  * Get fraud thresholds
  */
 export const getFraudThresholds = async (): Promise<FraudThresholdsRow | null> => {
-  if (usingPostgres()) {
-    const pool = getPgPool();
-    const res = await pool.query(`SELECT * FROM fraud_thresholds WHERE id = 1`);
-    const row = (res.rows as FraudThresholdsRow[])[0];
-    return row !== undefined ? row : null;
-  }
+  
 
   const db = await getSqliteDb();
   const row = await db.get<FraudThresholdsRow>(`SELECT * FROM fraud_thresholds WHERE id = 1`);

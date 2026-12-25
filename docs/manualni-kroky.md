@@ -101,8 +101,9 @@ kontaktem ručně ověřit.
 Práh podobnosti 85 se nemění (rozhodnutí 2026-12-22). Případný pokus
 s nižším prahem jen po schválení Cowleym.
 
-## 10. PostgreSQL — ROZHODNUTO: SQLite zůstává
+## 10. PostgreSQL — PROVEDENO: režim odstraněn
 
-Podporovaná databáze je SQLite. PostgreSQL režim je experimentální, bez
-integračních testů a živého ověření; data se ze SQLite nemigrují a zálohy
-SQLite v PG režimu nevznikají.
+Podporovaná databáze je jen SQLite (`backend/inzerty.db`, volitelně
+`SQLITE_PATH`). PostgreSQL režim byl odstraněn v auditu 2026-12-25
+(bod 9); zbytkové `DB_CLIENT`/`DATABASE_URL` v `backend/.env` se
+ignorují s jednorázovým varováním a lze je smazat.

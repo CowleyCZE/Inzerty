@@ -4,7 +4,7 @@
  * Database operations for calendar_events table
  */
 
-import { getSqliteDb, getPgPool, usingPostgres } from '../connection.js';
+import { getSqliteDb } from '../connection.js';
 import type { CalendarEventRow } from '../types.js';
 
 export interface CalendarEventInput {
@@ -24,36 +24,7 @@ export interface CalendarEventInput {
  * Save a calendar event
  */
 export const saveCalendarEvent = async (input: CalendarEventInput): Promise<void> => {
-  if (usingPostgres()) {
-    const pool = getPgPool();
-    await pool.query(
-      `INSERT INTO calendar_events 
-       (match_key, event_type, title, description, location, start_at, end_at, reminder_minutes, status, ical_data, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW(), NOW())
-       ON CONFLICT (match_key, event_type, start_at) DO UPDATE SET
-       title = EXCLUDED.title,
-       description = EXCLUDED.description,
-       location = EXCLUDED.location,
-       end_at = EXCLUDED.end_at,
-       reminder_minutes = EXCLUDED.reminder_minutes,
-       status = EXCLUDED.status,
-       ical_data = EXCLUDED.ical_data,
-       updated_at = NOW()`,
-      [
-        input.matchKey,
-        input.eventType,
-        input.title,
-        input.description || null,
-        input.location || null,
-        input.startAt,
-        input.endAt || null,
-        input.reminderMinutes || 30,
-        input.status || 'scheduled',
-        input.icalData || null,
-      ],
-    );
-    return;
-  }
+  
 
   const db = await getSqliteDb();
   await db.run(
@@ -88,15 +59,7 @@ export const saveCalendarEvent = async (input: CalendarEventInput): Promise<void
  * Get calendar event by match key
  */
 export const getCalendarEvent = async (matchKey: string): Promise<CalendarEventRow | null> => {
-  if (usingPostgres()) {
-    const pool = getPgPool();
-    const res = await pool.query(
-      `SELECT * FROM calendar_events WHERE match_key = $1 ORDER BY start_at DESC LIMIT 1`,
-      [matchKey],
-    );
-    const row = (res.rows as CalendarEventRow[])[0];
-    return row !== undefined ? row : null;
-  }
+  
 
   const db = await getSqliteDb();
   const row = await db.get<CalendarEventRow>(
@@ -118,24 +81,7 @@ export const getUpcomingCalendarEvents = async (
   const defaultFrom = from || now;
   const defaultTo = to || new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
 
-  if (usingPostgres()) {
-    const pool = getPgPool();
-    let query = `
-      SELECT * FROM calendar_events
-      WHERE start_at >= $1 AND start_at <= $2
-    `;
-    const params: any[] = [defaultFrom, defaultTo];
-    
-    if (status) {
-      query += ` AND status = $${params.length + 1}`;
-      params.push(status);
-    }
-    
-    query += ' ORDER BY start_at ASC';
-    
-    const res = await pool.query(query, params);
-    return res.rows as CalendarEventRow[];
-  }
+  
 
   const db = await getSqliteDb();
   let query = `
@@ -161,14 +107,7 @@ export const updateCalendarEventStatus = async (
   matchKey: string,
   status: 'scheduled' | 'confirmed' | 'completed' | 'cancelled'
 ): Promise<void> => {
-  if (usingPostgres()) {
-    const pool = getPgPool();
-    await pool.query(
-      `UPDATE calendar_events SET status = $1, updated_at = NOW() WHERE match_key = $2`,
-      [status, matchKey],
-    );
-    return;
-  }
+  
 
   const db = await getSqliteDb();
   await db.run(
@@ -204,11 +143,7 @@ export const generateICal = (event: CalendarEventInput): string => {
  * Delete calendar event
  */
 export const deleteCalendarEvent = async (matchKey: string): Promise<void> => {
-  if (usingPostgres()) {
-    const pool = getPgPool();
-    await pool.query(`DELETE FROM calendar_events WHERE match_key = $1`, [matchKey]);
-    return;
-  }
+  
 
   const db = await getSqliteDb();
   await db.run(`DELETE FROM calendar_events WHERE match_key = ?`, [matchKey]);
@@ -221,14 +156,7 @@ export const getCalendarEventsByStatus = async (
   status: string,
   limit = 100
 ): Promise<CalendarEventRow[]> => {
-  if (usingPostgres()) {
-    const pool = getPgPool();
-    const res = await pool.query(
-      `SELECT * FROM calendar_events WHERE status = $1 ORDER BY start_at ASC LIMIT $2`,
-      [status, limit],
-    );
-    return res.rows as CalendarEventRow[];
-  }
+  
 
   const db = await getSqliteDb();
   return db.all<CalendarEventRow[]>(

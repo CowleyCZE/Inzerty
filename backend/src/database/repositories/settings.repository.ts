@@ -9,7 +9,7 @@
  * - user_capacity
  */
 
-import { getSqliteDb, getPgPool, usingPostgres } from '../connection.js';
+import { getSqliteDb } from '../connection.js';
 import type { EmailSettingsRow, EmailTemplateRow, MessageTemplateRow, PriorityWeightsRow } from '../types.js';
 
 export interface EmailSettingsInput {
@@ -46,34 +46,7 @@ export interface MessageTemplateInput {
  * Save email settings
  */
 export const saveEmailSettings = async (settings: EmailSettingsInput): Promise<void> => {
-  if (usingPostgres()) {
-    const pool = getPgPool();
-    await pool.query(
-      `INSERT INTO email_settings (id, smtp_host, smtp_port, smtp_user, smtp_pass, smtp_secure, from_email, from_name, enabled, updated_at)
-       VALUES (1, $1, $2, $3, $4, $5, $6, $7, $8, NOW())
-       ON CONFLICT (id) DO UPDATE SET
-       smtp_host = EXCLUDED.smtp_host,
-       smtp_port = EXCLUDED.smtp_port,
-       smtp_user = EXCLUDED.smtp_user,
-       smtp_pass = EXCLUDED.smtp_pass,
-       smtp_secure = EXCLUDED.smtp_secure,
-       from_email = EXCLUDED.from_email,
-       from_name = EXCLUDED.from_name,
-       enabled = EXCLUDED.enabled,
-       updated_at = NOW()`,
-      [
-        settings.smtpHost || null,
-        settings.smtpPort || 587,
-        settings.smtpUser || null,
-        settings.smtpPass || null,
-        settings.smtpSecure ? 1 : 0,
-        settings.fromEmail || null,
-        settings.fromName || 'Inzerty Bot',
-        settings.enabled ? 1 : 0,
-      ],
-    );
-    return;
-  }
+  
 
   const db = await getSqliteDb();
   await db.run(
@@ -106,12 +79,7 @@ export const saveEmailSettings = async (settings: EmailSettingsInput): Promise<v
  * Get email settings
  */
 export const getEmailSettings = async (): Promise<EmailSettingsRow | null> => {
-  if (usingPostgres()) {
-    const pool = getPgPool();
-    const res = await pool.query(`SELECT * FROM email_settings WHERE id = 1`);
-    const row = (res.rows as EmailSettingsRow[])[0];
-    return row !== undefined ? row : null;
-  }
+  
 
   const db = await getSqliteDb();
   const row = await db.get<EmailSettingsRow>(`SELECT * FROM email_settings WHERE id = 1`);
@@ -126,19 +94,7 @@ export const getEmailSettings = async (): Promise<EmailSettingsRow | null> => {
  * Save email template
  */
 export const saveEmailTemplate = async (template: EmailTemplateInput): Promise<void> => {
-  if (usingPostgres()) {
-    const pool = getPgPool();
-    await pool.query(
-      `INSERT INTO email_templates (name, subject, body, updated_at)
-       VALUES ($1, $2, $3, NOW())
-       ON CONFLICT (name) DO UPDATE SET
-       subject = EXCLUDED.subject,
-       body = EXCLUDED.body,
-       updated_at = NOW()`,
-      [template.name, template.subject, template.body],
-    );
-    return;
-  }
+  
 
   const db = await getSqliteDb();
   await db.run(
@@ -156,12 +112,7 @@ export const saveEmailTemplate = async (template: EmailTemplateInput): Promise<v
  * Get email template
  */
 export const getEmailTemplate = async (name: string): Promise<EmailTemplateRow | null> => {
-  if (usingPostgres()) {
-    const pool = getPgPool();
-    const res = await pool.query(`SELECT * FROM email_templates WHERE name = $1`, [name]);
-    const row = (res.rows as EmailTemplateRow[])[0];
-    return row !== undefined ? row : null;
-  }
+  
 
   const db = await getSqliteDb();
   const row = await db.get<EmailTemplateRow>(`SELECT * FROM email_templates WHERE name = ?`, [name]);
@@ -172,11 +123,7 @@ export const getEmailTemplate = async (name: string): Promise<EmailTemplateRow |
  * Get all email templates
  */
 export const getAllEmailTemplates = async (): Promise<EmailTemplateRow[]> => {
-  if (usingPostgres()) {
-    const pool = getPgPool();
-    const res = await pool.query(`SELECT * FROM email_templates ORDER BY name`);
-    return res.rows as EmailTemplateRow[];
-  }
+  
 
   const db = await getSqliteDb();
   return db.all<EmailTemplateRow[]>(`SELECT * FROM email_templates ORDER BY name`);
@@ -190,20 +137,7 @@ export const getAllEmailTemplates = async (): Promise<EmailTemplateRow[]> => {
  * Save message template
  */
 export const saveMessageTemplate = async (template: MessageTemplateInput): Promise<void> => {
-  if (usingPostgres()) {
-    const pool = getPgPool();
-    await pool.query(
-      `INSERT INTO message_templates (name, channel, side, subject, body, is_default, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW())
-       ON CONFLICT (name, channel, side) DO UPDATE SET
-       subject = EXCLUDED.subject,
-       body = EXCLUDED.body,
-       is_default = EXCLUDED.is_default,
-       updated_at = NOW()`,
-      [template.name, template.channel, template.side, template.subject || null, template.body, template.isDefault ? 1 : 0],
-    );
-    return;
-  }
+  
 
   const db = await getSqliteDb();
   await db.run(
@@ -225,15 +159,7 @@ export const getMessageTemplate = async (
   channel: string,
   side: string
 ): Promise<MessageTemplateRow | null> => {
-  if (usingPostgres()) {
-    const pool = getPgPool();
-    const res = await pool.query(
-      `SELECT * FROM message_templates WHERE channel = $1 AND side = $2 AND is_default = TRUE`,
-      [channel, side],
-    );
-    const row = (res.rows as MessageTemplateRow[])[0];
-    return row !== undefined ? row : null;
-  }
+  
 
   const db = await getSqliteDb();
   const row = await db.get<MessageTemplateRow>(
@@ -247,11 +173,7 @@ export const getMessageTemplate = async (
  * Get all message templates
  */
 export const getAllMessageTemplates = async (): Promise<MessageTemplateRow[]> => {
-  if (usingPostgres()) {
-    const pool = getPgPool();
-    const res = await pool.query(`SELECT * FROM message_templates ORDER BY channel, side`);
-    return res.rows as MessageTemplateRow[];
-  }
+  
 
   const db = await getSqliteDb();
   return db.all<MessageTemplateRow[]>(`SELECT * FROM message_templates ORDER BY channel, side`);
@@ -271,22 +193,7 @@ export const savePriorityWeights = async (weights: {
   marketTrend: number;
   capacity: number;
 }): Promise<void> => {
-  if (usingPostgres()) {
-    const pool = getPgPool();
-    await pool.query(
-      `INSERT INTO priority_weights (id, profitability_weight, trustworthiness_weight, urgency_weight, market_trend_weight, capacity_weight, updated_at)
-       VALUES (1, $1, $2, $3, $4, $5, NOW())
-       ON CONFLICT (id) DO UPDATE SET
-       profitability_weight = EXCLUDED.profitability_weight,
-       trustworthiness_weight = EXCLUDED.trustworthiness_weight,
-       urgency_weight = EXCLUDED.urgency_weight,
-       market_trend_weight = EXCLUDED.market_trend_weight,
-       capacity_weight = EXCLUDED.capacity_weight,
-       updated_at = NOW()`,
-      [weights.profitability, weights.trustworthiness, weights.urgency, weights.marketTrend, weights.capacity],
-    );
-    return;
-  }
+  
 
   const db = await getSqliteDb();
   await db.run(
@@ -307,12 +214,7 @@ export const savePriorityWeights = async (weights: {
  * Get priority weights
  */
 export const getPriorityWeights = async (): Promise<PriorityWeightsRow | null> => {
-  if (usingPostgres()) {
-    const pool = getPgPool();
-    const res = await pool.query(`SELECT * FROM priority_weights WHERE id = 1`);
-    const row = (res.rows as PriorityWeightsRow[])[0];
-    return row !== undefined ? row : null;
-  }
+  
 
   const db = await getSqliteDb();
   const row = await db.get<PriorityWeightsRow>(`SELECT * FROM priority_weights WHERE id = 1`);
@@ -333,15 +235,7 @@ export const logEmailNotification = async (
   status: string = 'pending',
   errorMessage?: string
 ): Promise<void> => {
-  if (usingPostgres()) {
-    const pool = getPgPool();
-    await pool.query(
-      `INSERT INTO email_notifications_log (recipient_email, subject, body, status, error_message, sent_at)
-       VALUES ($1, $2, $3, $4, $5, NOW())`,
-      [recipientEmail, subject, body, status, errorMessage || null],
-    );
-    return;
-  }
+  
 
   const db = await getSqliteDb();
   await db.run(
