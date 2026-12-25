@@ -1,4 +1,5 @@
-import { AdType } from './types';
+import React from 'react';
+import { AdType, WorkflowStepValue } from './types';
 
 export const BRANDS = [
   'Samsung', 'Apple', 'Huawei', 'Motorola', 'Nokia', 'Sony', 'Xiaomi'
@@ -48,3 +49,16 @@ export const DEFAULT_CONFIG = {
     image: '.obrazek',
   }
 };
+
+const workflowIcon = (symbol: string) =>
+  React.createElement('span', { className: 'mr-2 text-sky-400' }, symbol);
+
+export const WORKFLOW_STEPS_CONFIG = [
+  { id: WorkflowStepValue.CONFIG, name: 'Konfigurace', icon: workflowIcon('⚙️') },
+  { id: WorkflowStepValue.INIT_ANTI_DETECTION, name: 'Anti-Detection', icon: workflowIcon('🛡️') },
+  { id: WorkflowStepValue.SCRAPING, name: 'Scrapování', icon: workflowIcon('🔍') },
+  { id: WorkflowStepValue.PARSING, name: 'Parsování', icon: workflowIcon('📄') },
+  { id: WorkflowStepValue.SAVING, name: 'Ukládání Dat', icon: workflowIcon('💾') },
+  { id: WorkflowStepValue.DISPLAYING_RESULTS, name: 'Zobrazení Výsledků', icon: workflowIcon('📊') },
+  { id: WorkflowStepValue.MONITORING, name: 'Monitoring', icon: workflowIcon('📈') },
+];

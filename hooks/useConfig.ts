@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Config } from '../types';
-import { DEFAULT_CONFIG } from '../constants.tsx';
+import { DEFAULT_CONFIG } from '../constants.ts';
 import { apiGet, apiPost } from '../services/apiClient';
 
 const SETTINGS_STORAGE_KEY = 'inzerty_settings_v1';
