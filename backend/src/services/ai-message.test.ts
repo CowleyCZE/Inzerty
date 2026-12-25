@@ -7,18 +7,21 @@ const match = {
 };
 
 describe('generateFallbackMessage', () => {
-  it('prodávajícímu vystupuje jako kupující, ptá se na aktivnost a detaily', () => {
+  it('prodávajícímu přizná koupi za účelem dalšího prodeje', () => {
     const text = generateFallbackMessage({ match, side: 'seller', channel: 'bazos' });
     expect(text).toContain('stále aktivní');
+    expect(text).toContain('dalšího prodeje');
     expect(text).toContain('kondici baterie');
     expect(text).toContain('dobírku');
-    expect(text).not.toMatch(/prostředník|připraveného kupujícího|osobní předání/i);
+    expect(text).not.toMatch(/pro sebe|osobní předání/i);
   });
 
-  it('kupujícímu vystupuje jako prodávající bez neověřených tvrzení', () => {
+  it('kupujícímu přizná, že telefon zatím nemá a zajistí ho od jiného prodávajícího', () => {
     const text = generateFallbackMessage({ match, side: 'buyer', channel: 'bazos' });
-    expect(text).toContain('Prodávám Samsung Galaxy S26 Ultra');
+    expect(text).toContain('zatím nemám u sebe');
+    expect(text).toContain('zajistit od jiného prodávajícího');
+    expect(text).toContain('20 000 Kč');
     expect(text).toContain('dobírku');
-    expect(text).not.toMatch(/prostředník|testované|osobní předání/i);
+    expect(text).not.toMatch(/Prodávám|vlastním|fotky|osobní předání/i);
   });
 });

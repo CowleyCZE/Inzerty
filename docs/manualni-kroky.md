@@ -32,11 +32,13 @@ dlouhé náhodné klíče generovat lokálně (`openssl rand -hex 32`).
   pro odeslání zprávy i zobrazení telefonního čísla telefonní ověření a
   ověřovací platbu 1 Kč platnou 1 rok — telefonní ověření proběhlo
   2026-12-25, platba zatím blokuje první odeslání.
-- Pravidla šablon (commit `b0b5d08`): Cowley nefiguruje jako prostředník —
-  prodávajícímu jako kupující, kupujícímu jako prodávající; osobní předání
-  se nenabízí ani nezmiňuje, preferuje se zaslání na dobírku; žádné
-  formulace prozrazující, že telefon ještě nemá (např. „záruční doklad
-  ještě ověřím").
+- Pravidla šablon (audit 2026-12-25, bod 8): zprávy pravdivě přiznávají
+  postavení — prodávajícímu koupi za účelem dalšího prodeje, kupujícímu,
+  že telefon zatím nemáme u sebe a můžeme ho zajistit od jiného
+  prodávajícího; netvrdí se vlastnictví, stav, fotky ani doklady bez
+  ověření a předání je vždy pouze zasláním na dobírku, osobní předání se
+  nenabízí. Uživatelské šablony uložené v DB je potřeba podle toho
+  zkontrolovat v GUI/MCP.
 - Scrapování: výchozí limit 100 inzerátů na značku+typ; checkpoint
   nezahazuje nové inzeráty z téhož dne a checkpoint URL scrape neukončuje
   (commity `8897342`, `7f9ce39`).

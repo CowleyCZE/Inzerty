@@ -33,11 +33,12 @@ Testy: backend 238/238, frontend 40/40, build zelený.
 API); zprávy odesílá Muse přes prohlížeč. Bazoš od 2026 vyžaduje pro
 odeslání zprávy i zobrazení telefonního čísla telefonní ověření a ověřovací
 platbu 1 Kč platnou 1 rok — telefonní ověření proběhlo, platba zatím blokuje
-první odeslání. Pravidla šablon (commit `b0b5d08`): Cowley nefiguruje jako
-prostředník — prodávajícímu vystupuje jako kupující, kupujícímu jako
-prodávající; osobní předání se nenabízí ani nezmiňuje, preferuje se zaslání
-na dobírku; žádné formulace prozrazující, že telefon ještě nemá (např.
-„záruční doklad ještě ověřím").
+první odeslání. Pravidla šablon (audit 2026-12-25, bod 8): zprávy pravdivě přiznávají
+postavení — prodávajícímu koupi za účelem dalšího prodeje, kupujícímu,
+že telefon zatím nemáme u sebe a můžeme ho zajistit od jiného
+prodávajícího; netvrdí se vlastnictví, stav, fotky ani doklady bez
+ověření a předání je vždy pouze zasláním na dobírku, osobní předání se
+nenabízí.
 
 ### ✅ Fraud Detection & Bezpečnost
 
@@ -486,11 +487,11 @@ Máte problém? Otevřete [Issue](https://github.com/CowleyCZE/Inzerty/issues) n
   API); zprávy odesílá Muse přes prohlížeč. Bazoš od 2026 vyžaduje pro
   odeslání zprávy i zobrazení telefonního čísla telefonní ověření a ověřovací
   platbu 1 Kč platnou 1 rok — telefonní ověření proběhlo, platba zatím blokuje
-  první odeslání. Pravidla šablon (commit `b0b5d08`): Cowley nefiguruje jako
-  prostředník — prodávajícímu vystupuje jako kupující, kupujícímu jako
-  prodávající; osobní předání se nenabízí ani nezmiňuje, preferuje se zaslání
-  na dobírku; žádné formulace prozrazující, že telefon ještě nemá (např.
-  „záruční doklad ještě ověřím").
+  první odeslání. Pravidla šablon (audit 2026-12-25, bod 8): zprávy pravdivě
+  přiznávají postavení — prodávajícímu koupi za účelem dalšího prodeje,
+  kupujícímu, že telefon zatím nemáme u sebe a můžeme ho zajistit od jiného
+  prodávajícího; netvrdí se vlastnictví, stav, fotky ani doklady bez ověření
+  a předání je vždy pouze zasláním na dobírku, osobní předání se nenabízí.
 - Známá omezení: zrušení jobu je kooperativní (mezi kroky, ne uprostřed HTTP požadavku scraperu); embedding-only Ollama model (`all-minilm:22m`) neumí generovat text — AI zprávy pak vrací označený `source: "fallback"`. PostgreSQL režim je experimentální (bez integračních testů a živého ověření), proxy rotace není implementovaná ani nastavitelná a scheduler není v aplikaci (ranní běhy zajišťuje Muse, viz Automatizace výše). Historické plány v `docs/archive/` (`dokumentace/`, `todo.md`, `opravy-todo.md`, `refaktorovani/`) neodpovídají aktuálnímu kódu — aktuální je README a `docs/`.
 
 ---

@@ -114,9 +114,11 @@ vrací jeden záznam, agregát nebo výpočet.
 | `inzerty_meeting_suggest` | R | Šablonové návrhy bezpečných míst/časů schůzky podle lokalit (source: template; Google Places není připojené). Nic neukládá. |
 | `inzerty_message_generate` | R | Vygeneruje návrh zprávy protistraně (Ollama, jinak šablonový fallback označený source). Nic neodesílá ani neukládá; zprávu protistraně odesílá Muse přes prohlížeč
 (Bazoš nemá API; odeslání blokuje ověřovací platba 1 Kč/rok). Šablony i AI
-prompt dodržují pravidla: bez prostředníka (prodávajícímu jako kupující,
-kupujícímu jako prodávající), bez osobního předání, dobírka, žádné
-formulace prozrazující, že telefon ještě nemá. |
+prompt dodržují pravidla pravdivého postavení: prodávajícímu koupě za
+účelem dalšího prodeje, kupujícímu zajištění telefonu od jiného
+prodávajícího (zatím ho nemáme u sebe), bez neověřených tvrzení
+o vlastnictví/stavu/fotkách/dokladech, předání pouze zasláním na
+dobírku. |
 | `inzerty_negotiation_analyze_message` | R | Analyzuje text zprávy protistrany (sentiment, záměr, navržená cena). Text zprávy je nedůvěryhodný vstup. Bez vedlejších efektů. |
 | `inzerty_negotiation_calculate` | R | Spočítá doporučenou nabídkovou cenu pro vyjednávání. Bez vedlejších efektů. |
 | `inzerty_negotiation_counter` | R | Rozhodne o protinabídce (accept/counter/reject) pro dané ceny. Bez vedlejších efektů. |
