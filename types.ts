@@ -177,7 +177,6 @@ export interface Config {
   envPrefs?: {
     usePostgres: boolean;
     ollamaUrl: string;
-    useProxy: boolean;
   };
 }
 

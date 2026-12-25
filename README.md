@@ -68,8 +68,8 @@ končí až po sérii 20 z nich, na limitu, nebo na konci výpisu (commit
 - Rotace `User-Agent` headers
 - Náhodné zpoždění mezi požadavky
 - Retry logika + exponenciální backoff + jitter pro chyby (`429/5xx/408` a síťové chyby)
-- Proxy rotace **není implementovaná** — `SCRAPER_PROXY_URLS` v nastavení jen
-  generuje úryvek do `.env`, scraper proměnnou nečte.
+- Proxy rotace **není implementovaná ani nastavitelná** — požadavky scraperu
+  jdou vždy přímo.
 
 ### ✅ Porovnání inzerátů (AI / bez AI)
 
@@ -389,15 +389,6 @@ curl http://localhost:11434/api/tags
 
 ---
 
-### 4️⃣ Proxy pool pro scraper (neimplementováno)
-
-Proxy rotace zatím **není implementovaná**: nastavení v GUI umí vygenerovat
-úryvek `SCRAPER_PROXY_URLS=...` do `.env`, ale scraper tuhle proměnnou nečte
-a všechny požadavky jdou přímo. Nepoužívejte ji jako funkční ochranu proti
-rate limitům; ohleduplná frekvence scrapingu je na provozovateli.
-
----
-
 ## 📝 Příklad .env souboru
 
 Vytvořte soubor `backend/.env` s následujícím obsahem:
@@ -417,8 +408,6 @@ OLLAMA_URL="http://localhost:11434"
 OLLAMA_MODEL="all-minilm:22m"
 # MODE=auto  # auto, ai, keyword
 
-# ===== PROXY (volitelné) =====
-# SCRAPER_PROXY_URLS="http://proxy1:8080,http://proxy2:8080"
 
 # ===== SERVER =====
 NODE_ENV=development
@@ -460,11 +449,6 @@ curl http://localhost:11434/api/tags
 ollama serve
 ```
 
-##### Proxy nefungují
-
-Proxy rotace není implementovaná (viz výše) — `SCRAPER_PROXY_URLS` scraper
-nečte, takže nastavení proxy nemá žádný účinek.
-
 ---
 
 ## 📌 Poznámky
@@ -474,7 +458,6 @@ nečte, takže nastavení proxy nemá žádný účinek.
 - Respektujte `robots.txt` a terms of service
 - Používejte rozumnou frekvenci (nespamujte server)
 - Zvažte dopad na provoz cílového webu
-- Mějte vypnuté proxy během vývoje pro ladění
 
 ---
 
@@ -508,7 +491,7 @@ Máte problém? Otevřete [Issue](https://github.com/CowleyCZE/Inzerty/issues) n
   prodávající; osobní předání se nenabízí ani nezmiňuje, preferuje se zaslání
   na dobírku; žádné formulace prozrazující, že telefon ještě nemá (např.
   „záruční doklad ještě ověřím").
-- Známá omezení: zrušení jobu je kooperativní (mezi kroky, ne uprostřed HTTP požadavku scraperu); embedding-only Ollama model (`all-minilm:22m`) neumí generovat text — AI zprávy pak vrací označený `source: "fallback"`. PostgreSQL režim je experimentální (bez integračních testů a živého ověření), proxy rotace není implementovaná a scheduler není v aplikaci (ranní běhy zajišťuje Muse, viz Automatizace výše). Historické plány v `docs/archive/` (`dokumentace/`, `todo.md`, `opravy-todo.md`, `refaktorovani/`) neodpovídají aktuálnímu kódu — aktuální je README a `docs/`.
+- Známá omezení: zrušení jobu je kooperativní (mezi kroky, ne uprostřed HTTP požadavku scraperu); embedding-only Ollama model (`all-minilm:22m`) neumí generovat text — AI zprávy pak vrací označený `source: "fallback"`. PostgreSQL režim je experimentální (bez integračních testů a živého ověření), proxy rotace není implementovaná ani nastavitelná a scheduler není v aplikaci (ranní běhy zajišťuje Muse, viz Automatizace výše). Historické plány v `docs/archive/` (`dokumentace/`, `todo.md`, `opravy-todo.md`, `refaktorovani/`) neodpovídají aktuálnímu kódu — aktuální je README a `docs/`.
 
 ---
 
