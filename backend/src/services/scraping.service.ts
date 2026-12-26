@@ -15,6 +15,15 @@ import axios from 'axios';
 import { saveAd, getScrapeCheckpoint, updateScrapeCheckpoint } from '../database.js';
 import { pushRuntimeLog } from '../utils/logger.js';
 import { classifyAdType, normalizeLocation, type AdType } from '../utils/ad-classification.js';
+import { SourceGuard, RobotsDisallowedError } from '../scrapers/source-guard.js';
+
+const sourceGuard = new SourceGuard({
+  fetchRobots: async (robotsUrl) => {
+    try { const r = await axios.get(robotsUrl, { timeout: 5000 }); return String(r.data); }
+    catch (e: any) { return e?.response?.status === 404 ? '' : null; }
+  },
+  onWarn: (m) => pushRuntimeLog(m, 'system'),
+});
 
 /**
  * Mock režim scrapingu (MOCK_SCRAPE=1) vytváří testovací inzeráty
@@ -631,16 +640,20 @@ const fetchPageWithRetry = async (
   for (let attempt = 1; attempt <= retries; attempt++) {
     try {
       const ua = userAgents[Math.floor(Math.random() * userAgents.length)]!;
-      const response = await axios.get(url, {
-        timeout: 15000,
-        headers: {
-          'User-Agent': ua,
-          'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
-          'Accept-Language': 'cs-CZ,cs;q=0.9,en;q=0.8',
-        },
+      const data = await sourceGuard.fetchHtml(url, async () => {
+        const response = await axios.get(url, {
+          timeout: 15000,
+          headers: {
+            'User-Agent': ua,
+            'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
+            'Accept-Language': 'cs-CZ,cs;q=0.9,en;q=0.8',
+          },
+        });
+        return String(response.data);
       });
-      return response;
+      return { data };
     } catch (error: any) {
+      if (error instanceof RobotsDisallowedError) throw error;
       if (error.response?.status === 429) {
         const retryAfter = parseInt(error.response.headers['retry-after']) || (backoffMs * attempt * 2);
         pushRuntimeLog(`Rate limit (429), čekám ${retryAfter}ms...`, 'system');
