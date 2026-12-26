@@ -34,6 +34,8 @@ Dokumentace: `README.md` (stav a funkce), `CHANGELOG.md` (historie),
 `docs/mcp-tools.md` (katalog MCP nástrojů), `docs/mcp-akceptace.md`
 (matice REST ↔ MCP), `docs/muse-propojeni.md` (Tailscale Serve jen
 `/mcp`), `docs/manualni-kroky.md` (rozhodnutí a manuální body),
+`docs/datovy-model-a-migrace.md` (datový model a migrace SQLite),
+`docs/zdroj-bazos-podminky-a-limity.md` (podmínky a limity zdroje),
 `docs/archive/` (historické plány, todo a audity — neřídit se jimi).
 Recepty promptů jsou v `docs/archive/prompt-recepty.md`.
 
