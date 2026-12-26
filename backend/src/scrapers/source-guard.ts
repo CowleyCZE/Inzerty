@@ -70,6 +70,8 @@ export class SourceGuard {
     return data;
   }
   clearCache(): void { this.cache.clear(); }
+  /** Reset stavu pro testy: cache, robots i throttle nesmí prosakovat mezi testy. */
+  resetForTests(): void { this.cache.clear(); this.robots.clear(); this.lastStart.clear(); }
   private async assertRobotsAllowed(u: URL): Promise<void> {
     let entry = this.robots.get(u.host);
     if (!entry || this.now() - entry.at >= this.robotsTtlMs) {

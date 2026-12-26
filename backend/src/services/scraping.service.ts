@@ -25,6 +25,9 @@ const sourceGuard = new SourceGuard({
   onWarn: (m) => pushRuntimeLog(m, 'system'),
 });
 
+/** Reset SourceGuardu pro testy (cache/robots/throttle jsou sdílené mezi testy). */
+export const resetSourceGuardForTests = (): void => sourceGuard.resetForTests();
+
 /**
  * Mock režim scrapingu (MOCK_SCRAPE=1) vytváří testovací inzeráty
  * mock.local místo skutečného Bazoše. Slouží jen testům/vývoji:

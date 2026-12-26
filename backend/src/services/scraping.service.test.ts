@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { scrapeAllBrands, scrapeUrl, extractImageUrl, isMockScrapeEnabled } from './scraping.service.js';
+import { scrapeAllBrands, scrapeUrl, extractImageUrl, isMockScrapeEnabled, resetSourceGuardForTests } from './scraping.service.js';
 import * as database from '../database.js';
 import * as cheerio from 'cheerio';
 
@@ -25,6 +25,7 @@ describe('Scraping Service', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    resetSourceGuardForTests();
     process.env = { ...originalEnv, MOCK_SCRAPE: '1' };
     vi.mocked(database.saveAd).mockResolvedValue('inserted');
     vi.mocked(database.getScrapeCheckpoint).mockResolvedValue(null);
