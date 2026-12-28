@@ -36,6 +36,7 @@ Dokumentace: `README.md` (stav a funkce), `CHANGELOG.md` (historie),
 `/mcp`), `docs/manualni-kroky.md` (rozhodnutí a manuální body),
 `docs/datovy-model-a-migrace.md` (datový model a migrace SQLite),
 `docs/zdroj-bazos-podminky-a-limity.md` (podmínky a limity zdroje),
+`docs/rozhodnuti-pr-15-16.md` (proč byly draft PR #15/#16 uzavřeny),
 `docs/archive/` (historické plány, todo a audity — neřídit se jimi).
 Recepty promptů jsou v `docs/archive/prompt-recepty.md`.
 

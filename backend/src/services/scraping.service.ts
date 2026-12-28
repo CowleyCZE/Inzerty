@@ -15,18 +15,15 @@ import axios from 'axios';
 import { saveAd, getScrapeCheckpoint, updateScrapeCheckpoint } from '../database.js';
 import { pushRuntimeLog } from '../utils/logger.js';
 import { classifyAdType, normalizeLocation, type AdType } from '../utils/ad-classification.js';
-import { SourceGuard, RobotsDisallowedError } from '../scrapers/source-guard.js';
+import { RobotsDisallowedError, parseRetryAfterMs, MAX_RETRY_AFTER_MS } from '../scrapers/source-guard.js';
+import { sharedSourceGuard, resetSourceGuardForTests } from '../scrapers/shared-source-guard.js';
 
-const sourceGuard = new SourceGuard({
-  fetchRobots: async (robotsUrl) => {
-    try { const r = await axios.get(robotsUrl, { timeout: 5000 }); return String(r.data); }
-    catch (e: any) { return e?.response?.status === 404 ? '' : null; }
-  },
-  onWarn: (m) => pushRuntimeLog(m, 'system'),
-});
+// Sdílený SourceGuard (INZ-02): tutéž instanci používá i BaseScraper
+// (multi-platform cesta), jinak by limity platily jen pro jednu cestu.
+const sourceGuard = sharedSourceGuard;
 
 /** Reset SourceGuardu pro testy (cache/robots/throttle jsou sdílené mezi testy). */
-export const resetSourceGuardForTests = (): void => sourceGuard.resetForTests();
+export { resetSourceGuardForTests };
 
 /**
  * Mock režim scrapingu (MOCK_SCRAPE=1) vytváří testovací inzeráty
@@ -658,13 +655,17 @@ const fetchPageWithRetry = async (
     } catch (error: any) {
       if (error instanceof RobotsDisallowedError) throw error;
       if (error.response?.status === 429) {
-        const retryAfter = parseInt(error.response.headers['retry-after']) || (backoffMs * attempt * 2);
+        if (attempt >= retries) throw error;
+        // Retry-After je v sekundách (nebo HTTP datum), ne v ms.
+        const retryAfter = parseRetryAfterMs(error.response.headers['retry-after'], Date.now(), backoffMs * attempt * 2);
+        if (retryAfter > MAX_RETRY_AFTER_MS) throw error;
         pushRuntimeLog(`Rate limit (429), čekám ${retryAfter}ms...`, 'system');
         await new Promise(resolve => setTimeout(resolve, retryAfter));
         continue;
       }
 
       if (error.response?.status >= 500) {
+        if (attempt >= retries) throw error;
         const waitTime = backoffMs * Math.pow(2, attempt - 1);
         pushRuntimeLog(`Server error (${error.response.status}), retry za ${waitTime}ms...`, 'system');
         await new Promise(resolve => setTimeout(resolve, waitTime));

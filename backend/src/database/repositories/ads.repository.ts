@@ -41,6 +41,7 @@ export type SaveAdOutcome = 'inserted' | 'updated';
 export const saveAd = async (ad: AdInput): Promise<SaveAdOutcome> => {
   // price_value je vždy v Kč: ceny z Bazoš SK (EUR) se přepočítají kurzem.
   const safePriceValue = priceValueCzk(ad.price, ad.source);
+  const adUrl = ad.link || ad.url || null;
 
   const source = ad.source || 'bazos_cz';
   const externalId = ad.external_id || ad.id;
@@ -67,16 +68,16 @@ export const saveAd = async (ad: AdInput): Promise<SaveAdOutcome> => {
   const metadata = ad.metadata ? JSON.stringify(ad.metadata) : null;
   const params = [
     ad.id,
-    ad.title,
-    ad.price,
+    ad.title ?? '',
+    ad.price ?? null,
     safePriceValue,
     location,
     ad.description || null,
-    ad.date_posted,
-    ad.link || ad.url,
+    ad.date_posted ?? null,
+    adUrl,
     ad.image_url || '',
-    ad.ad_type,
-    ad.brand,
+    ad.ad_type ?? null,
+    ad.brand ?? null,
     scrapedAt,
     '',
     null,
@@ -90,21 +91,43 @@ export const saveAd = async (ad: AdInput): Promise<SaveAdOutcome> => {
   
 
   const db = await getSqliteDb();
-  const existing = await db.get<{ id: string; price_value: number | null }>('SELECT id, price_value FROM ads WHERE id = ?', [ad.id]);
+  // Identita inzerátu je URL, ne jen id (INZ-03): hlavní cesta ukládá
+  // id = URL, multi-platform cesta id = numerické external_id. Stejný
+  // inzerát z obou cest má jiné id, ale stejnou URL – bez dohledání
+  // podle URL by druhý zápis spadl na UNIQUE(url, ad_type) místo update.
+  // Naopak stejné numerické id z CZ a SK (jiná URL) jsou dva inzeráty:
+  // druhý nesmí přepsat první, dostane vlastní id odvozené z URL.
+  type ExistingRow = { id: string; url: string | null; price_value: number | null };
+  const byId = await db.get<ExistingRow>('SELECT id, url, price_value FROM ads WHERE id = ?', [ad.id]);
+  const byUrl = adUrl
+    ? await db.get<ExistingRow>('SELECT id, url, price_value FROM ads WHERE url = ? ORDER BY rowid LIMIT 1', [adUrl])
+    : undefined;
+  const idCollision = Boolean(byId && adUrl && byId.url && byId.url !== adUrl && !byUrl);
+  const existing = byUrl ?? (idCollision ? undefined : byId);
+  let effectiveId = existing?.id ?? ad.id;
+  if (idCollision && adUrl) {
+    for (const candidate of [adUrl, `${source}:${ad.id}`, `${source}:${ad.id}:${adUrl}`]) {
+      const taken = await db.get<{ id: string }>('SELECT id FROM ads WHERE id = ?', [candidate]);
+      if (!taken) { effectiveId = candidate; break; }
+    }
+  }
+  params[0] = effectiveId;
   await db.run(
     `INSERT INTO ads (id, title, price, price_value, location, description, date_posted, url, image_url, ad_type, brand, scraped_at, model_ai, embedding, source, external_id, posted_at, seller_info, metadata)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET
-       title = excluded.title,
-       price = excluded.price,
-       price_value = excluded.price_value,
-       location = excluded.location,
-       description = excluded.description,
-       date_posted = excluded.date_posted,
-       url = excluded.url,
+       -- Chybějící volitelná pole (''/NULL) nesmí při update smazat
+       -- dříve uložené hodnoty (INZ-03), stejně jako už image_url.
+       title = CASE WHEN excluded.title <> '' THEN excluded.title ELSE ads.title END,
+       price = COALESCE(excluded.price, ads.price),
+       price_value = CASE WHEN excluded.price IS NOT NULL THEN excluded.price_value ELSE ads.price_value END,
+       location = COALESCE(excluded.location, ads.location),
+       description = COALESCE(excluded.description, ads.description),
+       date_posted = COALESCE(excluded.date_posted, ads.date_posted),
+       url = COALESCE(excluded.url, ads.url),
        image_url = CASE WHEN excluded.image_url <> '' THEN excluded.image_url ELSE ads.image_url END,
-       ad_type = excluded.ad_type,
-       brand = excluded.brand,
+       ad_type = COALESCE(excluded.ad_type, ads.ad_type),
+       brand = COALESCE(excluded.brand, ads.brand),
        scraped_at = excluded.scraped_at,
        source = excluded.source,
        external_id = excluded.external_id,
@@ -116,7 +139,7 @@ export const saveAd = async (ad: AdInput): Promise<SaveAdOutcome> => {
   const previousPriceValue = existing ? (existing.price_value ?? null) : null;
   if (!existing || priceValueChanged(previousPriceValue, safePriceValue)) {
     await recordPriceHistory({
-      adId: ad.id, url: ad.link || ad.url || null, price: ad.price,
+      adId: effectiveId, url: adUrl, price: ad.price ?? null,
       priceValue: safePriceValue, previousPriceValue, recordedAt: scrapedAt,
     });
   }

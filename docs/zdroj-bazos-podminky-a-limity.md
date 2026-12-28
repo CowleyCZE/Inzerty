@@ -1,6 +1,6 @@
 # Zdroj dat Bazoš: podmínky, limity a cache (INZ-02)
 
-Stav ověřen 26. 12. 2026 z kódu `main` a z `docs/pravni-poznamka-preprodej.md`
+Stav ověřen 27. 12. 2026 z kódu `main` a z `docs/pravni-poznamka-preprodej.md`
 (kontrola podmínek 25. 12. 2026). Nejde o právní poradenství.
 
 ## Co podmínky říkají (a co nevíme)
@@ -22,11 +22,18 @@ Stav ověřen 26. 12. 2026 z kódu `main` a z `docs/pravni-poznamka-preprodej.md
 - Minimální interval mezi dotazy na stejný host: 2 000 ms
   (`SCRAPE_MIN_INTERVAL_MS`), serializovaně i při souběhu.
 - Cache HTML odpovědí: TTL 15 min (`SCRAPE_CACHE_TTL_MS`, 0 = vypnuto).
-  Opakované načtení v TTL nejde na síť. Cache je jen v paměti procesu.
+  Opakované načtení v TTL nejde na síť; souběžné načtení téže URL sdílí
+  jeden dotaz a chyba se necachuje. Cache je jen v paměti procesu.
+- Guard je sdílený pro obě cesty scrapingu (hlavní
+  `services/scraping.service.ts` i multi-platform `BaseScraper` přes
+  `POST /scraping/multi`): jedna instance
+  (`scrapers/shared-source-guard.ts`), jinak by oddělené fronty limit
+  četnosti dohromady překročily.
 - robots.txt se načítá max 1× za hodinu na host; zakázaná cesta se
   nenačítá. Při nedostupnosti robots.txt se pokračuje (fail-open)
   s varováním v logu – podmínky zdroje tím nezanikají.
-- Při HTTP 429 se respektuje `Retry-After` (stávající retry logika);
+- Při HTTP 429 se respektuje `Retry-After` v sekundách, případně jako
+  HTTP datum (`parseRetryAfterMs` v `source-guard.ts`);
   po opakovaném 429 běh ukončit, ne zvyšovat četnost ani rotovat
   identity za účelem obejití limitu. Rotace User-Agentů v kódu nesmí
   sloužit k obcházení blokace – při blokaci scrape zastavit a nahlásit.
@@ -35,4 +42,5 @@ Stav ověřen 26. 12. 2026 z kódu `main` a z `docs/pravni-poznamka-preprodej.md
 ## Ověření
 `backend/src/scrapers/source-guard.test.ts`: cache hit/miss po TTL,
 interval při souběhu, nezávislost hostů, Disallow, přednost delšího
-Allow. Živý web se v testech nevolá.
+Allow, souběžná stejná URL (jeden dotaz), necachování chyby a parsování
+`Retry-After`. Živý web se v testech nevolá.

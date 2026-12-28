@@ -10,6 +10,8 @@
  */
 
 import axios, { type AxiosInstance, type AxiosResponse } from 'axios';
+import { parseRetryAfterMs, MAX_RETRY_AFTER_MS } from './source-guard.js';
+import { sharedSourceGuard } from './shared-source-guard.js';
 import { type Ad, type AdSource, type ScraperResult, type ScraperConfig } from '../../../types.js';
 
 export interface ScrapingOptions {
@@ -137,9 +139,12 @@ export abstract class BaseScraper {
       } catch (error: any) {
         lastError = error;
         
-        // 429 Too Many Requests - počkat déle
+        // 429 Too Many Requests - respektovat Retry-After (sekundy/datum,
+        // ne milisekundy). Po posledním pokusu už nečekat, jen selhat.
         if (error.response?.status === 429) {
-          const retryAfter = parseInt(error.response.headers['retry-after']) || (backoffMs * attempt * 2);
+          if (attempt >= retries) break;
+          const retryAfter = parseRetryAfterMs(error.response.headers['retry-after'], Date.now(), backoffMs * attempt * 2);
+          if (retryAfter > MAX_RETRY_AFTER_MS) break;
           console.log(`[Scraper:${this.source}] Rate limit (429), čekám ${retryAfter}ms...`);
           await new Promise(resolve => setTimeout(resolve, retryAfter));
           continue;
@@ -147,6 +152,7 @@ export abstract class BaseScraper {
 
         // 5xx chyby - retry s exponenciálním backoff
         if (error.response?.status >= 500) {
+          if (attempt >= retries) break;
           const waitTime = backoffMs * Math.pow(2, attempt - 1);
           console.log(`[Scraper:${this.source}] Server error (${error.response.status}), retry za ${waitTime}ms...`);
           await new Promise(resolve => setTimeout(resolve, waitTime));
@@ -167,8 +173,14 @@ export abstract class BaseScraper {
    * Načte HTML stránku
    */
   protected async fetchPage(url: string): Promise<string> {
-    const response = await this.getWithRetry(url);
-    return response.data;
+    // INZ-02: i multi-platform cesta jde přes sdílený SourceGuard
+    // (robots.txt, per-host interval, cache) – dřív volala axios přímo
+    // a limity zdroje obcházela. Absolutní URL je klíč cache i hostu.
+    const absoluteUrl = new URL(url, this.baseUrl).href;
+    return sharedSourceGuard.fetchHtml(absoluteUrl, async () => {
+      const response = await this.getWithRetry(absoluteUrl);
+      return response.data;
+    });
   }
 
   /**

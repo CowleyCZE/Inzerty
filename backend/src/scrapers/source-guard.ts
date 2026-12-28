@@ -13,6 +13,27 @@
  *   podmínky zdroje, viz docs/zdroj-bazos-podminky-a-limity.md.
  * Čas a síť jsou injektovatelné kvůli testům bez reálného webu.
  */
+/**
+ * Převede hlavičku Retry-After na milisekundy. Hodnota je buď počet
+ * sekund (ne milisekund!), nebo HTTP datum. Neplatná/chybějící hodnota
+ * vrací fallbackMs; datum v minulosti znamená 0 (nečekat).
+ */
+// Strop čekání na Retry-After: delší požadavek zdroje respektujeme tím, že
+// pokus ukončíme bez dalšího volání a zopakujeme v dalším běhu, místo
+// uspání scrapu na hodiny nebo volání dřív, než zdroj dovolil.
+export const MAX_RETRY_AFTER_MS = 300_000;
+export const parseRetryAfterMs = (
+  value: string | number | undefined | null,
+  nowMs: number,
+  fallbackMs: number,
+): number => {
+  if (value === undefined || value === null || value === '') return fallbackMs;
+  const seconds = Number(value);
+  if (Number.isFinite(seconds)) return Math.max(0, Math.round(seconds * 1000));
+  const at = Date.parse(String(value));
+  if (!Number.isNaN(at)) return Math.max(0, at - nowMs);
+  return fallbackMs;
+};
 export class RobotsDisallowedError extends Error {
   constructor(url: string) { super(`Cesta zakázaná robots.txt: ${url}`); this.name = 'RobotsDisallowedError'; }
 }
@@ -47,6 +68,7 @@ export class SourceGuard {
   private readonly fetchRobots: (u: string) => Promise<string | null>;
   private readonly token: string; private readonly onWarn: (m: string) => void;
   private cache = new Map<string, { at: number; data: string }>();
+  private inflight = new Map<string, Promise<string>>();
   private robots = new Map<string, { at: number; txt: string | null }>();
   private lastStart = new Map<string, number>(); private queues = new Map<string, Promise<unknown>>();
   constructor(opts: SourceGuardOptions = {}) {
@@ -63,15 +85,24 @@ export class SourceGuard {
   async fetchHtml(url: string, loader: () => Promise<string>): Promise<string> {
     const hit = this.cache.get(url);
     if (this.cacheTtlMs > 0 && hit && this.now() - hit.at < this.cacheTtlMs) return hit.data;
-    const u = new URL(url);
-    await this.assertRobotsAllowed(u);
-    const data = await this.throttled(u.host, loader);
-    if (this.cacheTtlMs > 0) this.cache.set(url, { at: this.now(), data });
-    return data;
+    // Souběžné načtení téže URL sdílí jeden dotaz na síť (jinak by oba
+    // volající minuli cache a stáhli stránku dvakrát). Chyba se necachuje:
+    // po dokončení se inflight záznam maže a další volání to zkusí znovu.
+    const pending = this.inflight.get(url);
+    if (pending) return pending;
+    const run = (async () => {
+      const u = new URL(url);
+      await this.assertRobotsAllowed(u);
+      const data = await this.throttled(u.host, loader);
+      if (this.cacheTtlMs > 0) this.cache.set(url, { at: this.now(), data });
+      return data;
+    })();
+    this.inflight.set(url, run);
+    try { return await run; } finally { this.inflight.delete(url); }
   }
   clearCache(): void { this.cache.clear(); }
   /** Reset stavu pro testy: cache, robots i throttle nesmí prosakovat mezi testy. */
-  resetForTests(): void { this.cache.clear(); this.robots.clear(); this.lastStart.clear(); }
+  resetForTests(): void { this.cache.clear(); this.robots.clear(); this.lastStart.clear(); this.inflight.clear(); }
   private async assertRobotsAllowed(u: URL): Promise<void> {
     let entry = this.robots.get(u.host);
     if (!entry || this.now() - entry.at >= this.robotsTtlMs) {
